@@ -1,0 +1,42 @@
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.sample-form fieldset, .auth-form fieldset { display: grid; gap: .85rem; }
+.auth-form fieldset .button { justify-self: start; }
+.sample-form fieldset[disabled], .auth-form fieldset[disabled] { opacity: .75; }
+.sample-state { margin-block: 0 .85rem; }
+.sample-state a { text-underline-offset: .22em; }
+.sample-state .button { margin-block-start: .5rem; }
+.form-secondary { width: fit-content; color: #ffedcb; border-color: #c5a780; background: transparent; }
+.form-secondary:hover { background: #583c28; }
+.sample-wrap .error-copy { color: #ffccc1; }
+.sample-wrap .message.error, .sample-wrap .message.success { color: inherit; }
+.sample-wrap .message.error { color: var(--red-ink); }
+.sample-wrap .message.success { color: var(--green-ink); }
+.sample-wrap .message div, .message div { min-width: 0; }
+.message > .icon { margin: .17rem 0 0; }
+.message { display: flex; align-items: flex-start; gap: .55rem; }
+.sample-wrap :where(input, button, select, a):focus-visible { outline-color: #fff1cc; }
+.hero h1.long-headline { font-size: clamp(2.8rem, 4.8vw, 4.8rem); }
+.hero .hero-demo { font-size: .76rem; padding: .12rem .5rem; }
+.scan-action { margin-block-start: 1rem; display: grid; gap: .6rem; justify-items: start; }
+.gallery-title { font-size: 1.1rem; }
+.evidence-photo { background: var(--sand); }
+.evidence-photo > img:first-child { object-fit: contain; }
+.version-control .field, .producer-control .field { width: min(100%, 14rem); }
+.metric-note { margin-block: .85rem; }
+.status h3 { font-size: 1.05rem; }
+.scan-data { margin-block-start: 1rem; }
+.scan-meter { width: 100%; height: .85rem; border-radius: .3rem; }
+.scan-breakdown { margin-block-start: .8rem; display: grid; gap: .55rem; }
+.scan-breakdown > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.scan-breakdown dt { display: flex; align-items: center; gap: .35rem; font-size: .91rem; color: var(--muted); }
+.scan-breakdown dd { font-weight: 700; }
+.conversion-meter { display: block; width: min(100%, 5.5rem); height: .45rem; margin-block-start: .35rem; border: 0; }
+.conversion-meter::-webkit-meter-bar { background: var(--sand); border: 0; }
+.conversion-meter::-webkit-meter-optimum-value { background: #a3662d; }
+.conversion-meter::-moz-meter-bar { background: #a3662d; }
+.brand img { flex: none; }
+#sample, #honey-passport { scroll-margin-block-start: 1rem; }
+@media (max-width: 639px) {
+  .sample-wrap .form-grid { grid-template-columns: 1fr; }
+  .scan-breakdown > div { gap: .5rem; }
+}

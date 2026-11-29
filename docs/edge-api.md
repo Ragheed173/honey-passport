@@ -1,0 +1,86 @@
+# Edge API integration
+
+The `api` TypeScript Edge Function serves the versioned [OpenAPI 3.1 contract](openapi.json). Its handler accepts both the website's canonical `/api/v1` and Supabase's direct `/functions/v1/api/v1` path. [Shared payload schemas](../supabase/functions/_shared/contracts.ts) can be imported by TypeScript clients with Zod 4. The [operation catalog](../supabase/functions/_shared/operations.ts) drives runtime validation and OpenAPI generation.
+
+## Website and staff access
+
+| Client | Access |
+| --- | --- |
+| Passport lookup | POST JSON `{ "code": "…" }` to `/api/v1/passports/lookup`. This operation returns the current status without recording a scan. Reading or previewing the QR page should use only this operation. |
+| Explicit scan registration | POST `{ "code": "…", "scan_id": "<UUID>" }` to `/api/v1/passports/scans` after intentional visitor action. Keep the same ID for retries. HTTP 200 returns `registered`, `previously_scanned`, or `unknown`. |
+| Landing | POST `{ "producer_slug": "naba-al-safa-demo" }` to `/api/v1/landing/assignment` and keep the server cookie. Record `{ "exposure_id": "<UUID>" }` with `/landing/exposures` after displaying the message. Submit the same exposure and a stable request ID to `/landing/samples`. |
+| Staff and the future producer app | Authenticate with Supabase Auth and send the user's access token in `Authorization: Bearer <token>`. Start with `GET /staff/producers` under the versioned prefix to discover memberships. Row-level security and the RPCs enforce role and tenant eligibility. |
+
+For the website, proxy `/api/v1/<path>` to `https://<project-ref>.supabase.co/functions/v1/api/v1/<path>`. Keep the request method, body, `Origin` and `Cookie`, plus `Set-Cookie` on the response. Serve the web app and proxy from the same origin so the visitor cookie is first-party. Use `credentials: "same-origin"` in browser fetches. All browser write routes require the configured website `Origin`. Gateway-managed preflight can run before the function, so the cookie flow uses the first-party proxy. A native staff client can call the gateway directly with its bearer token. The handler validates these tokens through Auth. Its mixed public/private routing requires `verify_jwt = false` at the gateway, with explicit authentication on each staff route. [Supabase function authorization](https://supabase.com/docs/guides/functions/auth-headers)
+
+## Scan and evidence semantics
+
+- A registered code indicates a matching public record. A repeat scan is advisory. Unrecognized codes and codes tied to draft or archived batches all return only `{ "status": "unknown" }`.
+- Lookup uses POST to keep the code out of the API path and query string. It can be safely repeated as a read of the passport. The independent scan POST uses the original database classification for a known event ID. A later lookup reflects the current aggregate classification.
+- Public evidence links expire in five minutes. The API signs paths selected by the published passport query and only returns URLs with a source field of `producer`. The report link prompts a download. Archiving blocks fresh signing. Existing signed links expire at their issued time.
+- Reserve and upload in one HTTP call with `PUT /staff/batches/{batch_id}/attachments/{attachment_id}?kind=photo` or `?kind=lab_report`. Send the raw bytes with the real `Content-Type`, using JPEG, PNG, or WebP for photos and PDF for reports. The Edge API bounds reads at 10 MiB and checks the MIME signature. Storage uses the original staff JWT and its private-bucket RLS. Immutable uploads can be retried with the same UUID, kind, type, and bytes. A conflicting replay returns 409.
+- Publish by sending the IDs of up to 12 successfully uploaded attachments, including at most one report. The database checks uploaded objects and atomically publishes the selection. Reserved or omitted attachments stay private. The legacy direct Storage upload path remains available to authorized producers under bucket RLS, allowed MIME types, and the 10 MiB bucket limit. Use the Edge upload path to get byte-signature checks and deterministic retry behavior.
+
+## Example requests
+
+Working local read without staff credentials:
+
+```sh
+curl 'http://127.0.0.1:54321/functions/v1/api/v1/passports/lookup' \
+  -H 'Content-Type: application/json' \
+  -d '{"code":"dededededededededededededededededededededededede"}'
+```
+
+A sample payload uses one contact channel and one operation ID scoped to the exposure:
+
+```json
+{
+  "exposure_id": "50000000-0000-4000-8000-000000000001",
+  "request_id": "80000000-0000-4000-8000-000000000001",
+  "full_name": "زائر تجريبي",
+  "contact_channel": "phone",
+  "contact_value": "+97412345678"
+}
+```
+
+On success it returns an opaque `sample_id`. Metrics return one row per variant, including unique exposed visitors, unique requesting visitors, and the ratio of those counts. An empty denominator yields null. Marketing responses contain no contacts, visitor IDs or exposure IDs. Experiment versions are separate from the scan metric timestamp filter.
+
+For QR label printing, reuse the same request ID and quantity if issuance is retried. Persist the returned `issuance_id` if the operator needs to export the group later. Export returns the original code rows and printable URL values. The client renders the QR from each `passport_url`.
+
+## Errors and retries
+
+Errors return a stable `error.code` and `error.message`, with a server-generated `request_id`. Validation can include `issues` with paths and codes. Log the request ID when investigating a failure.
+
+```json
+{
+  "error": {"code": "state_conflict", "message": "The operation conflicts with existing data or state."},
+  "request_id": "00000000-0000-4000-8000-000000000001"
+}
+```
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Malformed input, invalid JSON or field values |
+| 401 | Missing or invalid staff access token |
+| 403 | Origin, tenant or role denied, or visitor cookie missing or invalid |
+| 409 | Invalid lifecycle state, unavailable exposure or conflicting retry |
+| 413 or 415 | Oversized or unsupported request body |
+| 429 | Public quota reached. Respect `Retry-After`. |
+| 503 | Transient backing service failure. Retry idempotent operations with their original identifiers. |
+
+Scan, sample, QR issuance, exposure, upload, and publication retries preserve the original operation identity. Batch creation is constrained by the producer's unique batch number; after a lost create response, reconcile through the batch list before trying to create a new batch number. Draft replacement sends the full editable payload. Give the UI a new UUID for a genuinely new operation.
+
+## Deployment and operation
+
+1. Apply the database migrations to the intended Supabase project. Seed only local or staging environments.
+2. Set `HONEY_WEB_ORIGIN` to the exact HTTPS website origin. Set `HONEY_STORAGE_ORIGIN` to the browser-facing Supabase project origin if it differs from `SUPABASE_URL`. Provide a securely generated `HONEY_VISITOR_SECRET` through Edge secrets. Each environment gets its own secret. [Supabase Edge environment variables](https://supabase.com/docs/guides/functions/secrets)
+3. Deploy `api` from the project using `supabase functions deploy api`. Configure the same-origin proxy and route the website's QR page to `/p/<code>`. Keep gateway keys in the Edge runtime, and redact `/p/*` values in website ingress logs. Keep request bodies, cookies, Authorization, signed URLs and query strings out of access logs and error reporters. Application failure logs contain only the static operation ID, request ID, status and sanitized error code.
+4. The fixed-window quotas are persisted across Edge instances. The defaults are 1,800 lookups per minute globally and 120 per code, 1,200 scans per minute globally and 30 per visitor plus 60 per code, 1,200 assignments and exposures per minute each with 30 per visitor, and 300 samples per minute globally with 10 per visitor per minute and 20 per contact per hour. Visitor, code and contact keys are HMAC digests. These are pilot budgets. Revisit the global counters and add edge-level controls if traffic grows.
+5. Purge expired rate windows periodically with a privileged maintenance job. For example:
+
+```sql
+delete from honey.api_rate_buckets
+where window_end < extract(epoch from now() - interval '1 day');
+```
+
+Run `npm run api:check` and `npm run api:spec:check` after contract changes. The HTTP integration test uses real local Auth users, database fixtures and Storage objects and removes its fixture data after execution.

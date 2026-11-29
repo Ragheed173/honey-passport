@@ -1,0 +1,49 @@
+export interface Config {
+  supabaseUrl: string;
+  publishableKey: string;
+  serviceKey: string;
+  publicWebOrigin: string;
+  publicStorageOrigin: string;
+  visitorSecret: Uint8Array;
+}
+
+type Env = (name: string) => string | undefined;
+
+function key(env: Env, legacy: string, modern: string): string {
+  const direct = env(legacy);
+  if (direct) return direct;
+  const named: Record<string, string> = JSON.parse(env(modern) ?? "{}");
+  if (!named.default) throw new Error(`Missing ${legacy} or the default ${modern} key.`);
+  return named.default;
+}
+
+function publicOrigin(value: string): string {
+  const url = new URL(value);
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (
+    (url.protocol !== "https:" && !(loopback && url.protocol === "http:")) ||
+    url.pathname !== "/" || url.search || url.hash || url.username || url.password
+  ) {
+    throw new Error("Public origins must use HTTPS or local loopback HTTP and have no path.");
+  }
+  return url.origin;
+}
+
+export function readConfig(env: Env): Config {
+  const supabaseUrl = env("SUPABASE_URL");
+  const web = env("HONEY_WEB_ORIGIN");
+  const secret = env("HONEY_VISITOR_SECRET");
+  if (!supabaseUrl || !web || !secret || !/^[0-9a-f]{64}$/i.test(secret)) {
+    throw new Error(
+      "Configure SUPABASE_URL, HONEY_WEB_ORIGIN and a 32-byte hex HONEY_VISITOR_SECRET.",
+    );
+  }
+  return {
+    supabaseUrl: new URL(supabaseUrl).origin,
+    publishableKey: key(env, "SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEYS"),
+    serviceKey: key(env, "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS"),
+    publicWebOrigin: publicOrigin(web),
+    publicStorageOrigin: publicOrigin(env("HONEY_STORAGE_ORIGIN") ?? supabaseUrl),
+    visitorSecret: Uint8Array.from(secret.match(/../g)!, (octet) => Number.parseInt(octet, 16)),
+  };
+}

@@ -1,0 +1,15 @@
+project_id = "naba-al-safa-honey-passport"
+
+[api]
+schemas = ["public", "graphql_public"]
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[functions.api]
+# One router serves public and user-authenticated routes. Staff tokens are verified in the handler.
+verify_jwt = false

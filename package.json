@@ -1,0 +1,24 @@
+{
+  "name": "naba-al-safa-honey-passport",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "db:start": "supabase start",
+    "db:reset": "supabase db reset --local",
+    "db:stop": "supabase stop",
+    "test:db": "node --test --test-reporter=spec tests/database.test.cjs",
+    "test:gateway": "node tests/gateway-smoke.cjs",
+    "api:serve": "supabase functions serve api --env-file supabase/functions/.env",
+    "api:check": "deno check --config supabase/functions/api/deno.json supabase/functions/api/index.ts scripts/generate-openapi.ts tests/api-unit.test.ts",
+    "api:spec": "deno run --config supabase/functions/api/deno.json --allow-write=docs/openapi.json scripts/generate-openapi.ts",
+    "api:spec:check": "deno run --config supabase/functions/api/deno.json --allow-read=docs/openapi.json scripts/generate-openapi.ts --check",
+    "test:api": "node --test --test-reporter=spec tests/api.test.cjs",
+    "test:api:unit": "deno test --config supabase/functions/api/deno.json tests/api-unit.test.ts"
+  },
+  "devDependencies": {
+    "deno": "2.9.6",
+    "pg": "8.23.1",
+    "supabase": "2.122.1"
+  }
+}

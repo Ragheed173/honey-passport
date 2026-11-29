@@ -1,0 +1,5 @@
+{
+  "compilerOptions": { "strict": true },
+  "fmt": { "lineWidth": 100 },
+  "imports": { "zod": "npm:zod@4.6.7" }
+}
