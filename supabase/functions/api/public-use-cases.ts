@@ -13,6 +13,7 @@ import type { z } from "zod";
 import { ApiError } from "./errors.ts";
 import type { Supabase } from "./supabase.ts";
 import type { createVisitors } from "./visitors.ts";
+import { beekeeperUseCases } from "./beekeeper-use-cases.ts";
 
 type Status = z.infer<typeof scanStatus>;
 type Projection = { status: "unknown" } | {
@@ -74,7 +75,8 @@ export function publicUseCases(db: Supabase, visitors: ReturnType<typeof createV
           source: "producer",
         }];
       });
-      return { ...result, attachments };
+      const beekeeper = await beekeeperUseCases(db).publicCard(code.data);
+      return { ...result, attachments, ...(beekeeper ? { beekeeper } : {}) };
     },
     async scan(request: Request, raw: string, scanId: string) {
       const visitor = await visitors.getOrCreate(request);

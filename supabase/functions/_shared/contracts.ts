@@ -8,6 +8,38 @@ export const attachmentKind = z.enum(["photo", "lab_report"]);
 export const evidenceMime = z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 export const evidenceMaxBytes = 10 * 1024 * 1024;
 export const evidenceTtlSeconds = 300;
+export const portraitTtlSeconds = 120;
+export const portraitMaxBytes = 5 * 1024 * 1024;
+export const portraitMime = z.enum(["image/jpeg", "image/png", "image/webp"]);
+export const signedPortrait = z.object({ url: z.url(), expires_in: z.literal(portraitTtlSeconds) });
+export const publicBeekeeper = z.object({
+  display_name: z.string(), story_ar: z.string(), locality_ar: z.string().nullable(),
+  is_demo: z.boolean(), source: z.literal("producer"), portrait: signedPortrait.optional(),
+});
+export const beekeeperFields = z.strictObject({
+  display_name: z.string().trim().min(1).max(100),
+  story_ar: z.string().trim().min(1).max(800),
+  locality_ar: z.string().trim().min(1).max(120).nullable(),
+  is_demo: z.boolean(), portrait_id: uuid.nullable(),
+});
+export const beekeeperInput = beekeeperFields.extend({ expected_revision: z.number().int().min(0) });
+export const beekeeperProfile = beekeeperFields.extend({
+  id: uuid, producer_id: uuid, revision: z.number().int().positive(),
+  created_at: timestamp, updated_at: timestamp,
+});
+export const beekeeperParams = z.strictObject({ producer_id: uuid, profile_id: uuid });
+export const portraitParams = z.strictObject({ profile_id: uuid, portrait_id: uuid });
+export const uploadedPortrait = z.object({ id: uuid, uploaded: z.literal(true) });
+export const beekeeperSelection = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("none") }),
+  z.object({ state: z.enum(["draft", "published", "withdrawn"]),
+    selection_id: uuid, profile_id: uuid, profile_revision: z.number().int().positive(), card: publicBeekeeper }),
+]);
+export const selectBeekeeperInput = z.union([
+  z.strictObject({ profile_id: z.null() }),
+  z.strictObject({ profile_id: uuid, expected_revision: z.number().int().positive(),
+    selection_id: uuid, consent_confirmed: z.literal(true) }),
+]);
 export const scanStatus = z.enum(["registered", "previously_scanned", "unknown"]);
 export const theme = z.enum(["origin", "lab_report", "tasting"]);
 export const experimentStatus = z.enum(["draft", "active", "closed"]);
@@ -33,6 +65,7 @@ export const passport = z.discriminatedUnion("status", [
     status: z.enum(["registered", "previously_scanned"]),
     producer: publicProducer,
     batch: publicBatch,
+    beekeeper: publicBeekeeper.optional(),
     attachments: z.array(z.object({
       kind: attachmentKind,
       content_type: evidenceMime,
@@ -126,7 +159,7 @@ export const attachment = z.object({
   published_at: timestamp.nullable(),
 });
 export const uploadedAttachment = attachment.extend({ uploaded: z.literal(true) });
-export const publishInput = z.strictObject({ attachment_ids: z.array(uuid).max(12) });
+export const publishInput = z.strictObject({ attachment_ids: z.array(uuid).max(12), beekeeper_selection_id: uuid.nullable().optional() });
 export const issuanceInput = z.strictObject({
   request_id: uuid,
   quantity: z.number().int().min(1).max(500),

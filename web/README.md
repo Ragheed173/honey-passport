@@ -40,6 +40,8 @@ Only the publishable key is a browser setting. The build rejects secret-key form
 
 ## Producer portal
 
+The optional **مربّي الدفعة** section supports reusable beekeeper profiles, phone photo upload, a consented public preview, and separate per-batch withdrawal. An approved snapshot stays fixed when the reusable profile changes. Portraits are private and public links expire after two minutes. See [implementation and test setup](../docs/beekeepers.md).
+
 Open `/producer` on the phone and sign in with a user who has a `producer` membership. Create or edit a draft, upload photos and a PDF report, select the attachments, and confirm publication. A published batch can issue 1–500 labels. Prepare the A4 PDF and then download it or open it in Safari. To print or save on iPhone, use the share menu in the PDF viewer. Each label encodes the exact public passport URL returned by the server.
 
 Draft edits, upload fingerprints and issuance retry IDs are stored in the browser for the signed-in account. The list of re-exportable groups is kept in the issuing browser. Published batches and files are shared with the Android app through the API. Drafts and unselected attachments stay private on the server.

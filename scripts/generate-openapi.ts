@@ -127,8 +127,8 @@ function spec(op: Operation) {
         requestBody: {
           required: true,
           description:
-            `Send one raw file of at most ${evidenceMaxBytes} bytes. Choose kind in the query.`,
-          content: Object.fromEntries(evidenceMime.options.map((mime) => [mime, {
+            `Send one raw file of at most ${op.maxBytes ?? evidenceMaxBytes} bytes.${op.query ? ' Choose kind in the query.' : ''}`,
+          content: Object.fromEntries((op.binaryTypes ?? evidenceMime.options).map((mime) => [mime, {
             schema: { type: "string", format: "binary" },
           }])),
         },

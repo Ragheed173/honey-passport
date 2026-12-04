@@ -24,7 +24,9 @@ let marketer;
 let outsider;
 
 async function request(path, { method = 'GET', body, headers = {} } = {}) {
-    return fetch(gateway + path, {
+    const url = process.env.HONEY_TEST_EDGE && path.startsWith('/functions/v1/api/v1')
+        ? process.env.HONEY_TEST_EDGE + path.slice('/functions/v1/api/v1'.length) : gateway + path;
+    return fetch(url, {
         method,
         headers: { ...headers, ...(body !== undefined && !Buffer.isBuffer(body)
             ? { 'Content-Type': 'application/json' } : {}) },

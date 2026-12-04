@@ -3,6 +3,7 @@ import {
   attachment, batch, batchInput, codes, issuanceInput, publishInput, uploadedAttachment,
   assignment, errorEnvelope, experiments, experimentMetrics, exposureResult, passport,
   sampleResult, scanMetrics, scanResult, staffProducer,
+  beekeeperProfile, beekeeperInput, beekeeperSelection, selectBeekeeperInput, uploadedPortrait, signedPortrait, publicBeekeeper,
 } from '@contract';
 import type { EvidenceKind, EvidenceMime } from '@contract';
 import type { input, output } from 'zod';
@@ -88,6 +89,11 @@ export type BatchPayload = input<typeof batchInput>;
 export type BatchCursor = NonNullable<output<typeof batchPage>['next_cursor']>;
 export type BatchAttachment = output<typeof attachment>;
 export type IssuedCodes = output<typeof codes>;
+export type BeekeeperProfile = output<typeof beekeeperProfile>;
+export type BeekeeperPayload = input<typeof beekeeperInput>;
+export type BeekeeperSelection = output<typeof beekeeperSelection>;
+export type SelectBeekeeper = input<typeof selectBeekeeperInput>;
+export type PublicBeekeeper = output<typeof publicBeekeeper>;
 const producerBatches = (id: string) => '/staff/producers/' + encodeURIComponent(id) + '/batches';
 const batchPath = (id: string) => '/staff/batches/' + encodeURIComponent(id);
 
@@ -103,12 +109,28 @@ export const producerApi = {
   upload: (id: string, token: string, attachmentId: string, kind: EvidenceKind, file: File, mime: EvidenceMime) =>
     request(batchPath(id) + '/attachments/' + encodeURIComponent(attachmentId) + '?kind=' + kind, uploadedAttachment,
       { token, method: 'PUT', file, mime, signal: AbortSignal.timeout(60_000) }),
-  publish: (id: string, token: string, ids: string[]) =>
-    request(batchPath(id) + '/publish', batch, { token, body: publishInput.parse({ attachment_ids: ids }) }),
+  publish: (id: string, token: string, ids: string[], selectionId?: string | null) =>
+    request(batchPath(id) + '/publish', batch, { token, body: publishInput.parse({ attachment_ids: ids, beekeeper_selection_id: selectionId }) }),
   issue: (id: string, token: string, key: string, quantity: number) => request(batchPath(id) + '/issuances', codes,
     { token, body: issuanceInput.parse({ request_id: key, quantity }) }),
   export: (id: string, token: string) =>
     request('/staff/issuances/' + encodeURIComponent(id) + '/codes', codes, { token }),
+};
+
+const beekeepersPath = (producer: string) => '/staff/producers/' + encodeURIComponent(producer) + '/beekeepers';
+const portraitPath = (profile: string, portrait: string) => '/staff/beekeepers/' + encodeURIComponent(profile) + '/portraits/' + encodeURIComponent(portrait);
+export const beekeeperApi = {
+  list: (producer: string, token: string, signal?: AbortSignal) => request(beekeepersPath(producer), beekeeperProfile.array(), { token, signal }),
+  save: (producer: string, id: string, token: string, body: BeekeeperPayload) =>
+    request(beekeepersPath(producer) + '/' + encodeURIComponent(id), beekeeperProfile, { token, method: 'PUT', body: beekeeperInput.parse(body) }),
+  upload: (profile: string, id: string, token: string, file: File, mime: EvidenceMime) =>
+    request(portraitPath(profile, id), uploadedPortrait, { token, method: 'PUT', file, mime, signal: AbortSignal.timeout(60_000) }),
+  portrait: (profile: string, id: string, token: string, signal?: AbortSignal) =>
+    request(portraitPath(profile, id), signedPortrait.nullable(), { token, signal }),
+  selection: (batch: string, token: string, signal?: AbortSignal) => request(batchPath(batch) + '/beekeeper', beekeeperSelection, { token, signal }),
+  select: (batch: string, token: string, body: SelectBeekeeper) => request(batchPath(batch) + '/beekeeper', beekeeperSelection,
+    { token, method: 'PUT', body: selectBeekeeperInput.parse(body) }),
+  withdraw: (batch: string, token: string) => request(batchPath(batch) + '/beekeeper/withdraw', beekeeperSelection, { token, method: 'POST' }),
 };
 
 export function errorCopy(error: unknown, fallback: string): string {

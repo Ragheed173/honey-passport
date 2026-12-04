@@ -91,10 +91,11 @@ export function staffUseCases(webOrigin: string) {
       await staff.upload(attachment.object_path, type, bytes);
       return { ...attachment, uploaded: true };
     },
-    publish(staff: Session, batchId: string, attachments: string[]) {
-      return staff.rpc("honey_publish_batch", {
+    publish(staff: Session, batchId: string, attachments: string[], selectionId?: string | null) {
+      return staff.rpc(selectionId === undefined ? "honey_publish_batch" : "honey_publish_batch_reviewed", {
         p_batch_id: batchId,
         p_attachment_ids: attachments,
+        ...(selectionId !== undefined ? { p_selection_id: selectionId } : {}),
       });
     },
     archive(staff: Session, batchId: string) {

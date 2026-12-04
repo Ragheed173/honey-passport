@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { EvidenceKind } from '@contract';
 import { Loading, Notice, Retry } from '../../components/Feedback';
 import { ApiError, producerApi, type Batch, type BatchPayload } from '../../lib/api';
 import { useResource } from '../../lib/use-resource';
 import { blank, failure, fieldsOf, fileIdentity, findBatch, payloadOf, readLocal, sameBatch, saveLocal, storageKey, WorkflowError, type Fields } from './workflow';
+import type { BeekeeperReview } from './BeekeeperPanel';
 
 const stateLabel = {draft:'مسودة', published:'منشورة', archived:'مؤرشفة'};
 const label: Record<keyof Fields,string> = {
@@ -106,8 +107,9 @@ export function BatchEditor({batch, producer, user, token, onSaved}: {
   </form>;
 }
 
-export function EvidencePanel({batch,user,token,onPublished}:{
+export function EvidencePanel({batch,user,token,onPublished,beekeeper,onPublishLock}:{
   batch:Batch;user:string;token:string;onPublished:(batch:Batch)=>void;
+  beekeeper:BeekeeperReview;onPublishLock:(locked:boolean)=>void;
 }) {
   const load=useCallback((signal:AbortSignal)=>producerApi.attachments(batch.id,token,signal),[batch.id,token]);
   const files=useResource(load);
@@ -115,7 +117,11 @@ export function EvidencePanel({batch,user,token,onPublished}:{
   const selectedKey=storageKey(user,'selection',batch.id);
   const publishKey=storageKey(user,'publish',batch.id);
   const [selected,setSelected]=useState<string[]>(()=>readLocal(selectedKey)??[]);
-  const [pending,setPending]=useState<string[]|undefined>(()=>readLocal(publishKey));
+  type Publication = { ids:string[]; selectionId?:string|null };
+  const [pending,setPending]=useState<Publication|undefined>(()=>{
+    const old=readLocal<string[]|Publication>(publishKey);
+    return Array.isArray(old)?{ids:old}:old;
+  });
   const [busy,setBusy]=useState('');
   const [error,setError]=useState('');
   const [info,setInfo]=useState('');
@@ -124,6 +130,7 @@ export function EvidencePanel({batch,user,token,onPublished}:{
   const [uploadVersion,setUploadVersion]=useState({photo:0,lab_report:0});
   const locked=Boolean(busy || pending || confirm);
   const selectedRecords=all.filter(a=>selected.includes(a.id));
+  useEffect(()=>{onPublishLock(Boolean(confirm||pending||busy));},[confirm,pending,busy,onPublishLock]);
 
   function selection(ids:string[]) {saveLocal(selectedKey,ids);setSelected(ids);}
   function toggle(id:string) {
@@ -156,7 +163,8 @@ export function EvidencePanel({batch,user,token,onPublished}:{
   }
   async function publish() {
     setConfirm(false);setBusy('جارٍ نشر الدفعة…');setError('');setInfo('');
-    const ids=pending??selectedRecords.map(a=>a.id);
+    const publication=pending??{ids:selectedRecords.map(a=>a.id),
+      selectionId:beekeeper.selection.state==='none'?null:beekeeper.selection.selection_id};
     try {
       const draft=readLocal<Fields>(storageKey(user,'draft',batch.id));
       if(!pending&&draft){
@@ -164,8 +172,9 @@ export function EvidencePanel({batch,user,token,onPublished}:{
         if(!payload.success||!sameBatch(batch,payload.data))
           throw new WorkflowError('احفظ تعديلات المسودة قبل النشر.');
       }
-      saveLocal(publishKey,ids);setPending(ids);
-      const published=await producerApi.publish(batch.id,token,ids);
+      if(!pending&&beekeeper.blocked) throw new WorkflowError('احفظ ملف المربّي واعتمد البطاقة أو اختر المتابعة بدون بطاقة قبل النشر.');
+      saveLocal(publishKey,publication);setPending(publication);
+      const published=await producerApi.publish(batch.id,token,publication.ids,publication.selectionId);
       saveLocal(publishKey,undefined);saveLocal(selectedKey,undefined);onPublished(published);
     }catch(e){
       if(e instanceof ApiError && [400,403,409].includes(e.status)) {
@@ -202,10 +211,13 @@ export function EvidencePanel({batch,user,token,onPublished}:{
       <p className="small subtle">حدد الملفات اللي بدك تظهرها في جواز العسل. إذا انقطع الرفع، اختَر نفس الملف وأعد المحاولة.</p>
       {confirm ? <div className="producer-confirm">
         <p>تأكيد نشر الدفعة مع {selectedRecords.length} مرفق؟ بعد النشر تُقفل بيانات المسودة.</p>
+        <p>{beekeeper.selection.state==='none'?'ستُنشر الدفعة بدون بطاقة مربّي.':
+          `سيكون اسم «${beekeeper.selection.card.display_name}» وقصته وأي صورة مختارة متاحة للعامة في جواز هذه الدفعة.`}</p>
         <div className="producer-actions"><button type="button" className="button primary" onClick={()=>void publish()}>تأكيد النشر</button>
           <button type="button" className="button secondary" onClick={()=>setConfirm(false)}>إلغاء</button></div>
-      </div> : <button type="button" className="button primary" disabled={Boolean(busy)||(!pending&&files.result.status!=='ready')}
+      </div> : <button type="button" className="button primary" disabled={Boolean(busy)||(!pending&&(files.result.status!=='ready'||beekeeper.blocked))}
         onClick={()=>pending?void publish():setConfirm(true)}>{pending?'إعادة محاولة النشر':'نشر الدفعة'}</button>}
+      {beekeeper.blocked&&!pending&&<p className="small subtle">أكمل مراجعة مربّي الدفعة قبل النشر، أو اعتمد الدفعة بدون بطاقة.</p>}
     </>}
   </section>;
 }

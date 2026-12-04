@@ -8,9 +8,20 @@ import { useStaffSession, signOut } from '../staff/session';
 import { BatchEditor, BatchStatus, EvidencePanel } from './BatchPanel';
 import { LabelsPanel } from './LabelsPanel';
 import { failure } from './workflow';
+import { BeekeeperPanel, type BeekeeperReview } from './BeekeeperPanel';
 import './producer.css';
 
 type Screen = { mode:'list'|'create' } | { mode:'batch';batch:Batch };
+function BatchWorkflows({batch,user,token,onPublished}:{batch:Batch;user:string;token:string;onPublished:(batch:Batch)=>void}) {
+  const [beekeeper,setBeekeeper]=useState<BeekeeperReview>({selection:{state:'none'},blocked:true});
+  const [publishing,setPublishing]=useState(false);
+  return <>
+    <BeekeeperPanel batch={batch} user={user} token={token} locked={publishing} onReview={setBeekeeper}/>
+    <EvidencePanel batch={batch} user={user} token={token} onPublished={onPublished}
+      beekeeper={beekeeper} onPublishLock={setPublishing}/>
+    {batch.status==='published'&&<LabelsPanel batch={batch} user={user} token={token}/>}
+  </>;
+}
 function ProducerBatches({producer,session}:{producer:string;session:Session}) {
   const token=session.access_token, user=session.user.id;
   const [screen,setScreen]=useState<Screen>({mode:'list'});
@@ -56,9 +67,8 @@ function ProducerBatches({producer,session}:{producer:string;session:Session}) {
       </section>
       {batch.status==='draft'&&<BatchEditor key={batch.id} batch={batch} producer={producer} user={user} token={token}
         onSaved={b=>saved(b,'تم تحديث المسودة.')}/>}
-      <EvidencePanel key={batch.id+batch.status} batch={batch} user={user} token={token}
+      <BatchWorkflows key={batch.id+batch.status} batch={batch} user={user} token={token}
         onPublished={b=>saved(b,'تم نشر الدفعة. يمكنك إصدار ملصقات العبوات.')}/>
-      {batch.status==='published'&&<LabelsPanel key={batch.id} batch={batch} user={user} token={token}/>}
     </>;
   }
   return <>

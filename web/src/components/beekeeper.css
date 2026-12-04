@@ -1,0 +1,19 @@
+.beekeeper-card { display: grid; gap: var(--space-4); border-top: 3px solid var(--amber-ink); overflow-wrap: anywhere; }
+.beekeeper-card h2, .beekeeper-card h3, .beekeeper-card p { margin: 0; }
+.beekeeper-heading { display: grid; gap: var(--space-2); }
+.beekeeper-body { display: grid; gap: var(--space-4); align-items: start; }
+.beekeeper-body.with-portrait { grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; }
+.beekeeper-portrait { margin: 0; background: var(--sand); border-radius: var(--radius-control); overflow: hidden; }
+.beekeeper-portrait img { display: block; width: 100%; height: auto; aspect-ratio: 6 / 7; object-fit: cover; }
+.beekeeper-image-fallback { padding: var(--space-2); font-size: .875rem; }
+.beekeeper-image-fallback .button { white-space: normal; padding-inline: .25rem; }
+.beekeeper-story { display: grid; gap: var(--space-2); min-width: 0; }
+.beekeeper-story h3 { font-size: 1.25rem; }
+.beekeeper-locality { color: var(--amber-ink); font-weight: 600; }
+.beekeeper-narrative { white-space: pre-line; line-height: 1.9; }
+.beekeeper-attribution { border-top: 1px solid var(--line); padding-top: var(--space-3); color: var(--muted); font-size: .875rem; line-height: 1.8; }
+.beekeeper-demo { border-radius: var(--radius-control); padding: .5rem .75rem; color: var(--caution-ink); background: var(--caution-bg); font-size: .875rem; }
+.beekeeper-editor { display: grid; gap: var(--space-4); }
+.beekeeper-editor fieldset { display: grid; gap: var(--space-3); }
+.beekeeper-editor .beekeeper-consent { display: flex; align-items: start; gap: .75rem; line-height: 1.8; }
+.beekeeper-consent input { flex: 0 0 auto; margin-top: .35rem; }

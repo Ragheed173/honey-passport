@@ -1,4 +1,4 @@
-import { evidenceMaxBytes, evidenceMime } from "../_shared/contracts.ts";
+import { evidenceMaxBytes, evidenceMime, portraitMaxBytes, portraitMime } from "../_shared/contracts.ts";
 import { operations as o } from "../_shared/operations.ts";
 import { matchesEvidence, readBytes } from "./bytes.ts";
 import type { Config } from "./config.ts";
@@ -8,12 +8,33 @@ import { publicUseCases } from "./public-use-cases.ts";
 import { staffUseCases } from "./staff-use-cases.ts";
 import { createSupabase } from "./supabase.ts";
 import { createVisitors } from "./visitors.ts";
+import { beekeeperUseCases } from "./beekeeper-use-cases.ts";
 
 export function createApp(config: Config, doFetch = fetch) {
   const db = createSupabase(config, doFetch);
   const pub = publicUseCases(db, createVisitors(config));
   const owners = staffUseCases(config.publicWebOrigin);
+  const beekeepers = beekeeperUseCases(db);
   const routes = [
+    bind(o.beekeepers, async ({ staff, params }) => ({ data: await beekeepers.list(staff, params.producer_id) })),
+    bind(o.saveBeekeeper, async ({ staff, params, body }) => ({
+      data: await beekeepers.save(staff, params.producer_id, params.profile_id, body),
+    })),
+    bind(o.uploadPortrait, async ({ request, staff, params }) => {
+      const mime = portraitMime.safeParse(request.headers.get("Content-Type")?.toLowerCase());
+      if (!mime.success) throw new ApiError(415, "unsupported_evidence", "Choose a JPEG, PNG or WebP portrait.");
+      const bytes = await readBytes(request, portraitMaxBytes);
+      if (!matchesEvidence(bytes, mime.data, "photo")) {
+        throw new ApiError(415, "unsupported_evidence", "The file signature does not match its content type.");
+      }
+      return { data: await beekeepers.upload(staff, params.profile_id, params.portrait_id, mime.data, bytes) };
+    }),
+    bind(o.previewPortrait, async ({ staff, params }) => ({
+      data: await beekeepers.previewPortrait(staff, params.profile_id, params.portrait_id),
+    })),
+    bind(o.batchBeekeeper, async ({ staff, params }) => ({ data: await beekeepers.get(staff, params.batch_id) })),
+    bind(o.selectBeekeeper, async ({ staff, params, body }) => ({ data: await beekeepers.select(staff, params.batch_id, body) })),
+    bind(o.withdrawBeekeeper, async ({ staff, params }) => ({ data: await beekeepers.withdraw(staff, params.batch_id) })),
     bind(o.lookup, async ({ body }) => ({ data: await pub.lookup(body.code) })),
     bind(o.scan, async ({ request, body }) => {
       const { cookie, status } = await pub.scan(request, body.code, body.scan_id);
@@ -70,7 +91,7 @@ export function createApp(config: Config, doFetch = fetch) {
       };
     }),
     bind(o.publish, async ({ staff, params, body }) => ({
-      data: await owners.publish(staff, params.batch_id, body.attachment_ids),
+      data: await owners.publish(staff, params.batch_id, body.attachment_ids, body.beekeeper_selection_id),
     })),
     bind(
       o.archive,

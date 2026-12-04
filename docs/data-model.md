@@ -8,6 +8,12 @@ erDiagram
     PRODUCERS ||--o{ STAFF_MEMBERSHIPS : authorizes
     PRODUCERS ||--o{ BATCHES : owns
     BATCHES ||--o{ BATCH_ATTACHMENTS : contains
+    PRODUCERS ||--o{ BEEKEEPER_PROFILES : owns
+    BEEKEEPER_PROFILES ||--o{ BEEKEEPER_PORTRAITS : uploads
+    BEEKEEPER_PROFILES ||--o{ BEEKEEPER_CONSENTS : snapshots
+    BATCHES ||--o{ BEEKEEPER_CONSENTS : approves
+    BATCHES ||--o| BATCH_BEEKEEPERS : selects
+    BEEKEEPER_CONSENTS ||--o| BATCH_BEEKEEPERS : freezes
     BATCHES ||--o{ CODE_ISSUANCES : receives
     AUTH_USERS o|--o{ CODE_ISSUANCES : requests
     CODE_ISSUANCES ||--|{ PACKAGE_CODES : generates
@@ -43,6 +49,8 @@ All application tables reside in `honey`, which is outside the Supabase Data API
 `storage.objects` supplies uploaded-object metadata. Paths follow `producer-id/batch-id/attachment-id.extension` in the private `honey-evidence` bucket. This is a logical association with Storage. PostgreSQL does not write or delete object bytes.
 
 ## Architecture decisions
+
+The additive [Meet the Beekeeper data dictionary](beekeepers.md#data-dictionary-and-boundaries) covers the four beekeeper tables, private portrait bucket, consent snapshots, atomic publication, and per-batch withdrawal.
 
 - **One backend, tenant-aware from day one.** Producer IDs and composite foreign keys constrain ownership. Authenticated staff read via RLS invoker functions and write through explicitly authorized RPCs. Both producer and marketing roles can query aggregate dashboards. Marketing can see published batches but has no raw attachment, code, exposure, or contact access.
 - **A printed code resolves to a record.** Lookup is passive. Recording a scan locks the package row, checks the request ID, and inserts one event. A repeat flag signals previous activity. Producer authorization protects raw stored codes and re-export. The seed's known token is exclusively for local use.

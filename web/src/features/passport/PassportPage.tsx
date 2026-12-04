@@ -7,6 +7,7 @@ import type { CodeStatus, Passport } from '../../lib/api';
 import { dateText, numberText } from '../../lib/format';
 import { useResource } from '../../lib/use-resource';
 import { completeScan, pendingScan, scanStorageKey } from './scan-identity';
+import { BeekeeperCard } from '../../components/BeekeeperCard';
 
 const statusCopy = {
   registered: ['check', 'الرمز مسجّل', 'يرتبط رمز العبوة بالدفعة المعروضة أدناه.'],
@@ -147,6 +148,7 @@ function PassportView({ code }: { code: string }) {
               </button>}
           </div>
         </article>
+        {initial.beekeeper && <BeekeeperCard card={initial.beekeeper} refresh={retry} />}
       </div>
       <div className="passport-info"><Evidence passport={initial} receivedAt={result.data.receivedAt} refresh={retry} /></div>
     </div> : null}

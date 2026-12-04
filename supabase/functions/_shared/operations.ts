@@ -12,6 +12,8 @@ export interface Operation {
   query?: z.ZodType;
   body?: z.ZodType;
   binary?: boolean;
+  binaryTypes?: readonly string[];
+  maxBytes?: number;
   response: z.ZodType;
   requestExample?: unknown;
   responseExample: unknown;
@@ -33,6 +35,8 @@ const example = {
   before_updated_at: "2026-11-11T09:00:00Z",
   before_id: "20000000-0000-4000-8000-000000000001",
   kind: "photo",
+  profile_id: "a0000000-0000-4000-8000-000000000001",
+  portrait_id: "a0000000-0000-4000-8000-000000000002",
 };
 
 const batchInput = {
@@ -80,6 +84,13 @@ const variant = {
 };
 
 export const parameterExamples: Record<string, string> = example;
+
+const beekeeperInput = { expected_revision: 0, display_name: "سليم · شخصية خيالية للتجربة",
+  story_ar: "قصة خيالية توضح طريقة عرض حكاية مربّي الدفعة، وليست بيانات نحّال حقيقي.",
+  locality_ar: "فلسطين · موقع تجريبي", portrait_id: null, is_demo: true };
+const { expected_revision: _expectedRevision, ...beekeeperExampleFields } = beekeeperInput;
+const beekeeperProfile = { ...beekeeperExampleFields, id: example.profile_id, producer_id: example.producer_id,
+  revision: 1, created_at: example.since, updated_at: example.since };
 
 export const operations = {
   lookup: {
@@ -332,5 +343,46 @@ export const operations = {
     query: c.scansQuery,
     response: c.scanMetrics,
     responseExample: { first_scans: 42, repeat_scans: 8 },
+  },
+  beekeepers: {
+    id: "listBeekeepers", method: "GET", path: "/staff/producers/{producer_id}/beekeepers", access: "staff",
+    summary: "List reusable beekeeper profiles for producer staff only. Marketing access is denied.",
+    params: c.producerParams, response: c.beekeeperProfile.array(), responseExample: [beekeeperProfile],
+  },
+  saveBeekeeper: {
+    id: "saveBeekeeper", method: "PUT", path: "/staff/producers/{producer_id}/beekeepers/{profile_id}", access: "staff",
+    summary: "Create with a stable profile UUID and expected_revision 0, or edit using the current revision. Identical retries are safe. Published snapshots are unchanged.",
+    params: c.beekeeperParams, body: c.beekeeperInput, response: c.beekeeperProfile,
+    requestExample: beekeeperInput, responseExample: beekeeperProfile,
+  },
+  uploadPortrait: {
+    id: "uploadBeekeeperPortrait", method: "PUT", path: "/staff/beekeepers/{profile_id}/portraits/{portrait_id}", access: "staff",
+    summary: "Upload an immutable private portrait (JPEG/PNG/WebP, 5 MiB). Retry with the original UUID, MIME and bytes; then save portrait_id on the profile.",
+    params: c.portraitParams, binary: true, binaryTypes: c.portraitMime.options, maxBytes: c.portraitMaxBytes,
+    response: c.uploadedPortrait, responseExample: { id: example.portrait_id, uploaded: true },
+  },
+  previewPortrait: {
+    id: "previewBeekeeperPortrait", method: "GET", path: "/staff/beekeepers/{profile_id}/portraits/{portrait_id}", access: "staff",
+    summary: "Producer-only private image preview. Returns a 120-second link or null if unavailable.",
+    params: c.portraitParams, response: c.signedPortrait.nullable(), responseExample: null,
+  },
+  batchBeekeeper: {
+    id: "getBatchBeekeeper", method: "GET", path: "/staff/batches/{batch_id}/beekeeper", access: "staff",
+    summary: "Read the selected consented snapshot for producer preview. A withdrawn card has no portrait link.",
+    params: c.batchParams, response: c.beekeeperSelection, responseExample: { state: "none" },
+  },
+  selectBeekeeper: {
+    id: "selectBatchBeekeeper", method: "PUT", path: "/staff/batches/{batch_id}/beekeeper", access: "staff",
+    summary: "Draft only: snapshot an exact profile revision with consent for name, story and portrait. Keep selection_id unchanged on retries. Send profile_id:null to omit the card.",
+    params: c.batchParams, body: c.selectBeekeeperInput, response: c.beekeeperSelection,
+    requestExample: { profile_id: example.profile_id, expected_revision: 1, selection_id: example.request_id, consent_confirmed: true },
+    responseExample: { state: "draft", selection_id: example.request_id, profile_id: example.profile_id,
+      profile_revision: 1, card: { display_name: beekeeperInput.display_name, story_ar: beekeeperInput.story_ar,
+        locality_ar: beekeeperInput.locality_ar, is_demo: true, source: "producer" } },
+  },
+  withdrawBeekeeper: {
+    id: "withdrawBatchBeekeeper", method: "POST", path: "/staff/batches/{batch_id}/beekeeper/withdraw", access: "staff",
+    summary: "Permanently withdraw this published batch's card without archiving the passport. Idempotent. Existing signed image links expire within 120 seconds.",
+    params: c.batchParams, response: c.beekeeperSelection, responseExample: { state: "none" },
   },
 } as const satisfies Record<string, Operation>;

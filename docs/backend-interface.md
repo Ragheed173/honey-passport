@@ -41,6 +41,8 @@ Passport projection:
 
 ## Authenticated staff operations
 
+The [beekeeper extension](beekeepers.md) adds producer-only profile, portrait, selection and withdrawal RPCs. `honey_staff_beekeepers`, `honey_save_beekeeper`, `honey_prepare_portrait`, `honey_staff_portrait`, `honey_staff_batch_beekeeper`, `honey_select_beekeeper`, `honey_withdraw_beekeeper` and `honey_publish_batch_reviewed` are callable only as authenticated staff and independently check producer membership. `honey_get_beekeeper(p_code text)` is service-only, returns null for ineligible cards, and returns only public text plus a private portrait path for server signing. The Edge API removes that path, uses a 120-second signed URL, and rechecks eligibility. Full argument definitions are in migration `20261204000100_beekeepers.sql`; HTTP clients use [the versioned contract](edge-api.md#meet-the-beekeeper-additive-v1-extension).
+
 | RPC | Parameters | Permissions and result |
 | --- | --- | --- |
 | `honey_staff_producers` | None | Both staff roles. Lists producers for the caller's memberships. |

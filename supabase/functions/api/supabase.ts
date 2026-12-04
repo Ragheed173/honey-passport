@@ -57,7 +57,7 @@ async function json<T>(response: Response): Promise<T> {
 
 export interface Session {
   rpc<T>(name: string, payload?: object): Promise<T>;
-  upload(path: string, type: EvidenceMime, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
+  upload(path: string, type: EvidenceMime, bytes: Uint8Array<ArrayBuffer>, bucketName?: "honey-evidence" | "honey-portraits"): Promise<void>;
 }
 
 function createSession(rest: Rest): Session {
@@ -68,11 +68,11 @@ function createSession(rest: Rest): Session {
       if (!response.ok) throw databaseError(await json(response));
       return await json<T>(response);
     },
-    async upload(path, type, bytes) {
-      const endpoint = `/storage/v1/object/${bucket}/${objectKey(path)}`;
+    async upload(path, type, bytes, bucketName = bucket) {
+      const endpoint = `/storage/v1/object/${bucketName}/${objectKey(path)}`;
       const response = await rest(endpoint, {
         method: "POST",
-        headers: { "Content-Type": type, "x-upsert": "false" },
+        headers: { "Content-Type": type, "x-upsert": "false", "Cache-Control": "no-store" },
         body: bytes,
       });
       if (response.ok) {
@@ -141,14 +141,15 @@ export function createSupabase(config: Config, doFetch = fetch) {
     checkLimits(checks: LimitCheck[]): Promise<number> {
       return rpc("honey_check_api_limits", { p_checks: checks });
     },
-    async signEvidence(paths: string[]): Promise<Map<string, string>> {
+    async signEvidence(paths: string[], bucketName: "honey-evidence" | "honey-portraits" = bucket,
+      ttl = evidenceTtlSeconds): Promise<Map<string, string>> {
       const results = new Map<string, string>();
       const distinct = [...new Set(paths)];
       for (let offset = 0; offset < distinct.length; offset += 100) {
         const group = distinct.slice(offset, offset + 100);
         const response = await serviceRest(
-          `/storage/v1/object/sign/${bucket}`,
-          jsonPost({ paths: group, expiresIn: evidenceTtlSeconds }),
+          `/storage/v1/object/sign/${bucketName}`,
+          jsonPost({ paths: group, expiresIn: ttl }),
         );
         if (!response.ok) throw unavailable();
         const signed = await json<Array<{ path: string; signedURL: string | null }>>(response);
@@ -158,7 +159,7 @@ export function createSupabase(config: Config, doFetch = fetch) {
           if (url.pathname.startsWith("/object/sign/")) url.pathname = "/storage/v1" + url.pathname;
           if (
             url.origin !== config.publicStorageOrigin ||
-            !url.pathname.startsWith(`/storage/v1/object/sign/${bucket}/`) ||
+            !url.pathname.startsWith(`/storage/v1/object/sign/${bucketName}/`) ||
             !url.searchParams.has("token")
           ) {
             throw unavailable();

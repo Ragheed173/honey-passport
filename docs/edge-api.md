@@ -49,6 +49,22 @@ For QR label printing, reuse the same request ID and quantity if issuance is ret
 
 ## Errors and retries
 
+### Meet the Beekeeper (additive v1 extension)
+
+The passport may additionally contain `beekeeper: { display_name, story_ar, locality_ar, is_demo, source: "producer", portrait?: { url, expires_in: 120 } }`. Omit the entire field when no approved, published, non-withdrawn card exists. Neither lookup nor image renewal records a scan.
+
+| Operation | Contract |
+| --- | --- |
+| `GET /staff/producers/{producer_id}/beekeepers` | Producer-only reusable profiles. Marketing is denied. |
+| `PUT /staff/producers/{producer_id}/beekeepers/{profile_id}` | Full profile fields plus `expected_revision`. Use stable UUID and revision 0 for creation; current revision for edits. Exact retries replay. |
+| `PUT /staff/beekeepers/{profile_id}/portraits/{portrait_id}` | Raw JPEG/PNG/WebP up to 5 MiB. Immutable ID/MIME/bytes; save returned ID into profile separately. |
+| `GET /staff/beekeepers/{profile_id}/portraits/{portrait_id}` | Authenticated producer preview link, or null. |
+| `GET /staff/batches/{batch_id}/beekeeper` | Private preview of the selected snapshot; no consent audit metadata in the HTTP response. |
+| `PUT /staff/batches/{batch_id}/beekeeper` | Draft selection: `profile_id`, `expected_revision`, stable `selection_id`, `consent_confirmed:true`. To omit the card, send only `profile_id:null`. |
+| `POST /staff/batches/{batch_id}/beekeeper/withdraw` | Idempotent, permanent withdrawal for that published batch. Passport stays online. |
+
+The existing publication request accepts optional `beekeeper_selection_id` (UUID, or null for no card). The web sends it to check that the preview is still current. Legacy Android requests without it remain valid. Published cards use the consented snapshot, so reusable-profile edits cannot change them. Existing signed portrait links expire within 120 seconds after issuance; withdrawal stops fresh public signing. See [data model, lifecycle and verification setup](beekeepers.md) and the generated OpenAPI examples.
+
 Errors return a stable `error.code` and `error.message`, with a server-generated `request_id`. Validation can include `issues` with paths and codes. Log the request ID when investigating a failure.
 
 ```json
