@@ -8,6 +8,7 @@ const PassportPage = lazy(() => import('./features/passport/PassportPage'));
 const StaffRoutes = lazy(() => import('./features/staff/StaffRoutes'));
 const LoginPage = lazy(() => import('./features/staff/LoginPage'));
 const DashboardPage = lazy(() => import('./features/staff/DashboardPage'));
+const ProducerPage = lazy(() => import('./features/producer/ProducerPage'));
 
 function NotFound() {
   return <section className="narrow inner-page">
@@ -21,7 +22,7 @@ export default function App() {
   const { pathname, hash, key } = useLocation();
   const main = useRef<HTMLElement>(null);
   const firstRoute = useRef(true);
-  const staff = pathname === '/dashboard' || pathname === '/login';
+  const staff = pathname === '/dashboard' || pathname === '/login' || pathname === '/producer';
   const passport = pathname.startsWith('/p/');
 
   useLayoutEffect(() => {
@@ -37,7 +38,8 @@ export default function App() {
   }, [hash, key]);
 
   useEffect(() => {
-    const title = pathname === '/login' ? 'تسجيل الدخول' : pathname === '/dashboard' ? 'لوحة التحكم' : 'جواز العسل';
+    const title = pathname === '/login' ? 'تسجيل الدخول' : pathname === '/dashboard' ? 'لوحة التحكم' :
+      pathname === '/producer' ? 'بوابة المنتج' : 'جواز العسل';
     document.title = `${title} | نبع الصفا`;
   }, [pathname]);
 
@@ -63,6 +65,7 @@ export default function App() {
           <Route element={<StaffRoutes />}>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/producer" element={<ProducerPage />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
@@ -70,7 +73,7 @@ export default function App() {
     </main>
     <footer className="page-foot"><div className="shell foot-inner">
       <p className="small">نبع الصفا للعسل الطبيعي</p>
-      <div className="foot-links"><Link to="/#honey-passport">جواز العسل</Link><Link to="/login">دخول الفريق</Link></div>
+      <div className="foot-links"><Link to="/#honey-passport">جواز العسل</Link><Link to="/producer">بوابة المنتج</Link><Link to="/login">دخول الفريق</Link></div>
     </div></footer>
   </>;
 }

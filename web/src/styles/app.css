@@ -40,3 +40,4 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   .sample-wrap .form-grid { grid-template-columns: 1fr; }
   .scan-breakdown > div { gap: .5rem; }
 }
+.dashboard-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Navigate } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 import { BrandPhoto } from '../../components/BrandPhoto';
 import { Loading, Notice } from '../../components/Feedback';
 import { signIn, useStaffSession } from './session';
 
 export default function LoginPage() {
   const state = useStaffSession();
+  const [params] = useSearchParams();
+  const producer = params.get('next') === 'producer';
   const [errors, setErrors] = useState({ email: '', password: '' });
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
@@ -40,14 +42,14 @@ export default function LoginPage() {
     }
   }
 
-  if (state.status === 'ready' && state.session) return <Navigate to="/dashboard" replace />;
+  if (state.status === 'ready' && state.session) return <Navigate to={producer ? '/producer' : '/dashboard'} replace />;
   return <div className="narrow inner-page">
     <section className="auth-layout" aria-labelledby="login-title">
       <div className="card auth-content">
         <form className="auth-form" noValidate aria-busy={busy} onSubmit={submit}>
           <p className="eyebrow">مساحة الفريق</p>
           <h1 className="display" id="login-title">تسجيل الدخول</h1>
-          <p className="subtle">ادخل إلى مؤشرات جواز العسل وتجربة الرسائل.</p>
+          <p className="subtle">{producer ? 'ادخل إلى بوابة المنتج لإدارة الدفعات والملصقات.' : 'ادخل إلى مؤشرات جواز العسل وتجربة الرسائل.'}</p>
           {state.status === 'loading' ? <Loading text="جارٍ استعادة جلسة الفريق…" /> : null}
           {state.status === 'unconfigured' ? <Notice kind="error">لم تُهيّأ خدمة تسجيل الدخول في هذه البيئة.</Notice> : null}
           {failure ? <Notice kind="error">{failure}</Notice> : null}

@@ -1,8 +1,10 @@
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
 import {
+  attachment, batch, batchInput, codes, issuanceInput, publishInput, uploadedAttachment,
   assignment, errorEnvelope, experiments, experimentMetrics, exposureResult, passport,
   sampleResult, scanMetrics, scanResult, staffProducer,
 } from '@contract';
+import type { EvidenceKind, EvidenceMime } from '@contract';
 import type { input, output } from 'zod';
 import type { sampleInput } from '@contract';
 
@@ -13,16 +15,16 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, schema: ZodType<T>, {
-  body, signal, token,
-}: { body?: unknown; signal?: AbortSignal; token?: string } = {}): Promise<T> {
+  body, signal, token, method, file, mime,
+}: { body?: unknown; signal?: AbortSignal; token?: string; method?: string; file?: File; mime?: EvidenceMime } = {}): Promise<T> {
   const response = await fetch('/api/v1' + path, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: method ?? (body === undefined ? 'GET' : 'POST'),
     headers: {
       Accept: 'application/json',
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(file && mime ? { 'Content-Type': mime } : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
     credentials: 'same-origin',
     cache: 'no-store',
     signal,
@@ -76,6 +78,37 @@ export const staffApi = {
   scans: (producer: string, since: string, token: string, signal?: AbortSignal) =>
     request(`/staff/producers/${encodeURIComponent(producer)}/metrics/scans?${new URLSearchParams({ since })}`,
       scanMetrics, { token, signal }),
+};
+
+const batchPage = z.object({ items: batch.array(), next_cursor: z.object({
+  before_updated_at: z.string(), before_id: z.uuid(),
+}).nullable() });
+export type Batch = output<typeof batch>;
+export type BatchPayload = input<typeof batchInput>;
+export type BatchCursor = NonNullable<output<typeof batchPage>['next_cursor']>;
+export type BatchAttachment = output<typeof attachment>;
+export type IssuedCodes = output<typeof codes>;
+const producerBatches = (id: string) => '/staff/producers/' + encodeURIComponent(id) + '/batches';
+const batchPath = (id: string) => '/staff/batches/' + encodeURIComponent(id);
+
+export const producerApi = {
+  batches: (producer: string, token: string, cursor?: BatchCursor, signal?: AbortSignal) =>
+    request(producerBatches(producer) + (cursor ? '?' + new URLSearchParams(cursor) : ''), batchPage, { token, signal }),
+  create: (producer: string, token: string, body: BatchPayload) =>
+    request(producerBatches(producer), batch, { token, body: batchInput.parse(body) }),
+  update: (id: string, token: string, body: BatchPayload) =>
+    request(batchPath(id), batch, { token, method: 'PUT', body: batchInput.parse(body) }),
+  attachments: (id: string, token: string, signal?: AbortSignal) =>
+    request(batchPath(id) + '/attachments', attachment.array(), { token, signal }),
+  upload: (id: string, token: string, attachmentId: string, kind: EvidenceKind, file: File, mime: EvidenceMime) =>
+    request(batchPath(id) + '/attachments/' + encodeURIComponent(attachmentId) + '?kind=' + kind, uploadedAttachment,
+      { token, method: 'PUT', file, mime, signal: AbortSignal.timeout(60_000) }),
+  publish: (id: string, token: string, ids: string[]) =>
+    request(batchPath(id) + '/publish', batch, { token, body: publishInput.parse({ attachment_ids: ids }) }),
+  issue: (id: string, token: string, key: string, quantity: number) => request(batchPath(id) + '/issuances', codes,
+    { token, body: issuanceInput.parse({ request_id: key, quantity }) }),
+  export: (id: string, token: string) =>
+    request('/staff/issuances/' + encodeURIComponent(id) + '/codes', codes, { token }),
 };
 
 export function errorCopy(error: unknown, fallback: string): string {

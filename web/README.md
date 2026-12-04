@@ -36,6 +36,13 @@ Only the publishable key is a browser setting. The build rejects secret-key form
 | `/p/:code` | Reads the published passport on load. Only **سجّل مسح العبوة** records an event. Failed or interrupted registration reuses the pending scan ID. Displays registered, repeat and unknown states, plus signed and missing evidence. |
 | `/dashboard` | Protected by the staff session, with producer memberships and aggregate data checked by the API. Conversion applies to a selected experiment version. The period control applies to scan counts. A null conversion displays an em dash, and fewer than 30 unique visitors in any populated comparison triggers a descriptive low-volume notice. |
 | `/login` | Email and password sign-in through Supabase Auth, with localized validation and error recovery. |
+| `/producer` | Producer portal for Safari and other mobile browsers. Reuses the staff session and the Android app's batch, attachment and issuance API. |
+
+## Producer portal
+
+Open `/producer` on the phone and sign in with a user who has a `producer` membership. Create or edit a draft, upload photos and a PDF report, select the attachments, and confirm publication. A published batch can issue 1–500 labels. Prepare the A4 PDF and then download it or open it in Safari. To print or save on iPhone, use the share menu in the PDF viewer. Each label encodes the exact public passport URL returned by the server.
+
+Draft edits, upload fingerprints and issuance retry IDs are stored in the browser for the signed-in account. The list of re-exportable groups is kept in the issuing browser. Published batches and files are shared with the Android app through the API. Drafts and unselected attachments stay private on the server.
 
 Feature code lives in `src/features/`; API/runtime schemas and formatting are centralized in `src/lib/`, and shared visuals are in `src/components/`. The staff bundle loads only on staff routes. The two approved photo sizes are served with responsive sources, and the exact source logo and local font assets are bundled in `public/brand/`.
 

@@ -149,11 +149,14 @@ function StaffDashboard({ token }: { token: string }) {
     <div className="page-heading">
       <div><h1 className="display" id="dashboard-title">لوحة التحكم</h1>
         <p className="subtle">نتائج الرسائل التسويقية ونشاط جواز العسل</p></div>
-      <button className="button secondary" type="button" disabled={leaving} onClick={async () => {
+      <div className="dashboard-actions">
+        <Link className="button secondary" to="/producer">بوابة المنتج</Link>
+        <button className="button secondary" type="button" disabled={leaving} onClick={async () => {
         setLeaving(true);
         setLogoutError(false);
         try { await signOut(); } catch { setLogoutError(true); } finally { setLeaving(false); }
-      }}>{leaving ? 'جارٍ تسجيل الخروج…' : 'تسجيل الخروج'}</button>
+        }}>{leaving ? 'جارٍ تسجيل الخروج…' : 'تسجيل الخروج'}</button>
+      </div>
     </div>
     {logoutError ? <Notice kind="error">تعذّر إنهاء الجلسة. حاول تسجيل الخروج مرة أخرى.</Notice> : null}
     {result.status === 'loading' ? <Loading /> : null}

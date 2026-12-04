@@ -56,7 +56,7 @@ async function page(req, res, pathname) {
     res.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;
   }
-  const appRoute = ['/', '/login', '/dashboard'].includes(pathname) ||
+  const appRoute = ['/', '/login', '/dashboard', '/producer'].includes(pathname) ||
     /^\/p\/[^/]+\/?$/.test(pathname) ||
     (req.headers.accept?.includes('text/html') && !pathname.startsWith('/assets/') &&
       !pathname.startsWith('/brand/') && !pathname.startsWith('/api/'));
