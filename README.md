@@ -17,7 +17,7 @@ The Supabase CLI applies the migrations and demo seed on a fresh start. To rebui
 
 ## Run the Edge API
 
-Copy [supabase/functions/.env.example](supabase/functions/.env.example) to `supabase/functions/.env`. Set `HONEY_VISITOR_SECRET` to a fresh 32-byte random value encoded as 64 hex characters. Use a private local shell to generate it with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Leave the Supabase URL and keys to the Edge runtime. Set the website origin to the origin that will proxy the API and the Storage origin to the browser-reachable Supabase gateway.
+Copy [supabase/functions/.env.example](supabase/functions/.env.example) to `supabase/functions/.env`. Set `HONEY_VISITOR_SECRET` to a fresh 32-byte random value encoded as 64 hex characters. Use a private local shell to generate it with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Optionally set `HONEY_PROXY_SECRET` to a second 64-hex value and use the same value in `web/.env.local`, so the website proxy can vouch for each client's address and the API can throttle clients individually. Leave the Supabase URL and keys to the Edge runtime. Set the website origin to the origin that will proxy the API and the Storage origin to the browser-reachable Supabase gateway.
 
 For API development from a stopped stack, start the backing services and let `api:serve` own the Edge runtime. Leave the second command running while you use the API.
 

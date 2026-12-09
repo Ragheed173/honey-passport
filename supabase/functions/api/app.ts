@@ -7,12 +7,13 @@ import { bind, router } from "./http.ts";
 import { publicUseCases } from "./public-use-cases.ts";
 import { staffUseCases } from "./staff-use-cases.ts";
 import { createSupabase } from "./supabase.ts";
+import { createClients } from "./clients.ts";
 import { createVisitors } from "./visitors.ts";
 import { beekeeperUseCases } from "./beekeeper-use-cases.ts";
 
 export function createApp(config: Config, doFetch = fetch) {
   const db = createSupabase(config, doFetch);
-  const pub = publicUseCases(db, createVisitors(config));
+  const pub = publicUseCases(db, createVisitors(config), createClients(config));
   const owners = staffUseCases(config.publicWebOrigin);
   const beekeepers = beekeeperUseCases(db);
   const routes = [
@@ -35,7 +36,7 @@ export function createApp(config: Config, doFetch = fetch) {
     bind(o.batchBeekeeper, async ({ staff, params }) => ({ data: await beekeepers.get(staff, params.batch_id) })),
     bind(o.selectBeekeeper, async ({ staff, params, body }) => ({ data: await beekeepers.select(staff, params.batch_id, body) })),
     bind(o.withdrawBeekeeper, async ({ staff, params }) => ({ data: await beekeepers.withdraw(staff, params.batch_id) })),
-    bind(o.lookup, async ({ body }) => ({ data: await pub.lookup(body.code) })),
+    bind(o.lookup, async ({ request, body }) => ({ data: await pub.lookup(request, body.code) })),
     bind(o.scan, async ({ request, body }) => {
       const { cookie, status } = await pub.scan(request, body.code, body.scan_id);
       return { cookie, data: { status } };

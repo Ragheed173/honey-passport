@@ -6,7 +6,8 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { createGzip } from 'node:zlib';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const appShell = resolve(dist, 'index.html');
@@ -14,6 +15,14 @@ const upstream = new URL(process.env.HONEY_EDGE_BASE_URL ||
   'http://127.0.0.1:54321/functions/v1/api/v1');
 const authOrigin = new URL(process.env.VITE_SUPABASE_URL || upstream.origin).origin;
 const gatewayPath = upstream.pathname.replace(/\/$/, '');
+// Lets the Edge API throttle each network client. The signature proves the address came from this
+// proxy; calls that reach the gateway directly cannot claim an address. Behind a load balancer or CDN,
+// name the header it always overwrites, such as cf-connecting-ip, fly-client-ip or x-real-ip.
+const proxySecret = process.env.HONEY_PROXY_SECRET;
+const clientIpHeader = process.env.HONEY_CLIENT_IP_HEADER?.toLowerCase();
+if (proxySecret && !/^[0-9a-f]{64}$/i.test(proxySecret)) {
+  throw new Error('HONEY_PROXY_SECRET must be 32 bytes encoded as 64 hex characters.');
+}
 const requestHeaders = ['authorization', 'content-type', 'cookie', 'origin'];
 const responseHeaders = ['cache-control', 'content-type', 'retry-after', 'www-authenticate', 'x-request-id'];
 const media = {
@@ -30,6 +39,15 @@ async function proxy(req, res, path) {
   for (const name of requestHeaders) {
     const value = req.headers[name];
     if (value) headers.set(name, value);
+  }
+  if (proxySecret) {
+    const named = clientIpHeader ? [req.headers[clientIpHeader]].flat()[0]?.trim() : undefined;
+    const address = isIP(named ?? '') ? named : req.socket.remoteAddress;
+    if (address && isIP(address)) {
+      headers.set('x-honey-client-ip', address);
+      headers.set('x-honey-client-sig', createHmac('sha256', Buffer.from(proxySecret, 'hex'))
+        .update('client-ip:v1:' + address).digest('hex'));
+    }
   }
   const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : req;
   const response = await fetch(target, {

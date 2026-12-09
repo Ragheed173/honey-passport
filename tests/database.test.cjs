@@ -314,3 +314,25 @@ test('concurrent issuance, scans, assignment and sample retries commit only once
         join honey.sample_contacts c on c.request_id = r.id where r.exposure_id = $1`, [exposureId]);
     assert.equal(contactCount.count, '1');
 });
+
+test('a request refused by a narrow rate budget does not consume the global budget', async () => {
+    const hash = (label) => require('node:crypto').createHash('sha256').update(label + randomUUID()).digest('hex');
+    const narrow = hash('narrow');
+    const shared = hash('shared');
+    const checks = (narrowMax) => JSON.stringify([
+        { scope: 'fairness_test_narrow', key_hash: narrow, max_hits: narrowMax, seconds: 3600 },
+        { scope: 'fairness_test_global', key_hash: shared, max_hits: 10, seconds: 3600 },
+    ]);
+    const limit = async (narrowMax) => (await pool.query(
+        'select public.honey_check_api_limits($1::jsonb) as wait', [checks(narrowMax)])).rows[0].wait;
+    const hits = async () => (await pool.query(
+        'select scope, hits from honey.api_rate_buckets where key_hash in ($1, $2)', [narrow, shared])).rows
+        .reduce((all, row) => ({ ...all, [row.scope]: row.hits }), {});
+    try {
+        assert.equal(await limit(1), 0);
+        for (let attempt = 0; attempt < 5; attempt += 1) assert.ok(await limit(1) > 0);
+        assert.deepEqual(await hits(), { fairness_test_narrow: 1, fairness_test_global: 1 });
+    } finally {
+        await pool.query('delete from honey.api_rate_buckets where key_hash in ($1, $2)', [narrow, shared]);
+    }
+});

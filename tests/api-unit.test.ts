@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createApp } from "../supabase/functions/api/app.ts";
 import { readBytes } from "../supabase/functions/api/bytes.ts";
+import { normalizeAddress } from "../supabase/functions/api/clients.ts";
 import type { Config } from "../supabase/functions/api/config.ts";
 import { ApiError } from "../supabase/functions/api/errors.ts";
 import { createVisitors } from "../supabase/functions/api/visitors.ts";
@@ -90,4 +91,88 @@ Deno.test("streaming body limits do not depend on Content-Length", async () => {
     },
   });
   await assert.rejects(readBytes({ headers: new Headers(), body }, 7), { status: 413 });
+});
+
+const proxySecret = new Uint8Array(32).fill(9);
+
+async function proxyHeaders(address: string, secret = proxySecret): Promise<HeadersInit> {
+  const key = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, [
+    "sign",
+  ]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`client-ip:v1:${address}`));
+  return {
+    "Content-Type": "application/json",
+    "x-honey-client-ip": address,
+    "x-honey-client-sig": Array.from(new Uint8Array(signature), (b) => b.toString(16).padStart(2, "0")).join(""),
+  };
+}
+
+type Check = { scope: string; key_hash: string; max_hits: number };
+
+async function throttleChecks(headers: HeadersInit): Promise<Check[]> {
+  let checks: Check[] = [];
+  const app = createApp({ ...config, proxySecret }, async (_url, init) => {
+    checks = JSON.parse(String(init?.body)).p_checks;
+    return Response.json(0);
+  });
+  const response = await app(
+    new Request(config.publicWebOrigin + "/api/v1/passports/lookup", {
+      method: "POST",
+      body: JSON.stringify({ code: "invalid" }),
+      headers,
+    }),
+  );
+  assert.equal(response.status, 200);
+  return checks;
+}
+
+Deno.test("throttling keys each verified client and spends the global budget last", async () => {
+  const visitors = createVisitors(config);
+  const first = await throttleChecks(await proxyHeaders("203.0.113.7"));
+  assert.deepEqual(first.map((check) => check.scope), ["lookup_client", "lookup_global"]);
+  assert.equal(first[0].key_hash, await visitors.digest("lookup_client", "203.0.113.7"));
+  const second = await throttleChecks(await proxyHeaders("203.0.113.8"));
+  assert.notEqual(second[0].key_hash, first[0].key_hash);
+});
+
+Deno.test("unverified client addresses share one bucket and cannot pick another's", async () => {
+  const visitors = createVisitors(config);
+  const direct = await visitors.digest("lookup_client", "direct");
+  const forged = await throttleChecks({
+    "Content-Type": "application/json",
+    "x-honey-client-ip": "203.0.113.7",
+    "x-honey-client-sig": "0".repeat(64),
+  });
+  assert.equal(forged[0].key_hash, direct);
+  const wrongSecret = await throttleChecks(await proxyHeaders("203.0.113.7", new Uint8Array(32).fill(1)));
+  assert.equal(wrongSecret[0].key_hash, direct);
+  const bare = await throttleChecks({ "Content-Type": "application/json" });
+  assert.equal(bare[0].key_hash, direct);
+});
+
+Deno.test("without a proxy secret only the global budget applies", async () => {
+  let checks: Check[] = [];
+  const app = createApp(config, async (_url, init) => {
+    checks = JSON.parse(String(init?.body)).p_checks;
+    return Response.json(0);
+  });
+  await app(
+    new Request(config.publicWebOrigin + "/api/v1/passports/lookup", {
+      method: "POST",
+      body: JSON.stringify({ code: "invalid" }),
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  assert.deepEqual(checks.map((check) => check.scope), ["lookup_global"]);
+});
+
+Deno.test("client addresses are reduced to what a client cannot cheaply rotate", () => {
+  assert.equal(normalizeAddress("203.0.113.7"), "203.0.113.7");
+  assert.equal(normalizeAddress("::ffff:203.0.113.7"), "203.0.113.7");
+  assert.equal(normalizeAddress("2001:db8:1:2:aaaa:bbbb:cccc:dddd"), "2001:db8:1:2::/64");
+  assert.equal(normalizeAddress("2001:DB8::1"), "2001:db8:0:0::/64");
+  assert.equal(normalizeAddress("::1"), "0:0:0:0::/64");
+  for (const bad of ["", "256.1.1.1", "1.2.3", "1.2.3.4.5", "2001:db8::1::2", "abc", "1:2:3:4:5:6:7", "g::1"]) {
+    assert.equal(normalizeAddress(bad), null, bad);
+  }
 });

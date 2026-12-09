@@ -12,6 +12,7 @@ import {
 import type { z } from "zod";
 import { ApiError } from "./errors.ts";
 import type { Supabase } from "./supabase.ts";
+import type { createClients } from "./clients.ts";
 import type { createVisitors } from "./visitors.ts";
 import { beekeeperUseCases } from "./beekeeper-use-cases.ts";
 
@@ -23,13 +24,29 @@ type Projection = { status: "unknown" } | {
   attachments: Array<{ kind: EvidenceKind; content_type: EvidenceMime; object_path: string }>;
 };
 
-export function publicUseCases(db: Supabase, visitors: ReturnType<typeof createVisitors>) {
+// Per-minute budgets for one network client. Mobile carriers put many people behind one
+// address, so these are generous for people and still far below the global budgets.
+const clientBudget = { lookup: 120, scan: 60, assignment: 60, exposure: 60, sample: 20 };
+
+export function publicUseCases(
+  db: Supabase,
+  visitors: ReturnType<typeof createVisitors>,
+  clients: ReturnType<typeof createClients>,
+) {
   async function limit(
-    action: string,
+    request: Request,
+    action: keyof typeof clientBudget,
     global: number,
     ...specific: Array<{ tag: string; value: string; max: number; seconds?: number }>
   ) {
-    const quotas = [{ tag: "global", value: "global", max: global, seconds: 60 }, ...specific];
+    const client = await clients.key(request);
+    // Narrow budgets come first and the shared global budget last. The database rolls back
+    // every counter of a rejected request, so abusive traffic cannot drain the global budget.
+    const quotas = [
+      ...specific,
+      ...(client ? [{ tag: "client", value: client, max: clientBudget[action] }] : []),
+      { tag: "global", value: "global", max: global, seconds: 60 },
+    ];
     const checks = await Promise.all(quotas.map(async (item) => {
       const scope = action + "_" + item.tag;
       return {
@@ -49,9 +66,10 @@ export function publicUseCases(db: Supabase, visitors: ReturnType<typeof createV
   const normalizedCode = (raw: string) => packageCode.safeParse(raw.trim().toLowerCase());
 
   return {
-    async lookup(raw: string) {
+    async lookup(request: Request, raw: string) {
       const code = normalizedCode(raw);
       await limit(
+        request,
         "lookup",
         1800,
         ...(code.success ? [{ tag: "code", value: code.data, max: 120 }] : []),
@@ -82,6 +100,7 @@ export function publicUseCases(db: Supabase, visitors: ReturnType<typeof createV
       const visitor = await visitors.getOrCreate(request);
       const code = normalizedCode(raw);
       await limit(
+        request,
         "scan",
         1200,
         { tag: "visitor", value: visitor.id, max: 30 },
@@ -94,7 +113,7 @@ export function publicUseCases(db: Supabase, visitors: ReturnType<typeof createV
     },
     async assign(request: Request, slug: string) {
       const visitor = await visitors.getOrCreate(request);
-      await limit("assignment", 1200, { tag: "visitor", value: visitor.id, max: 30 });
+      await limit(request, "assignment", 1200, { tag: "visitor", value: visitor.id, max: 30 });
       const rows = await db.publicRpc<z.infer<typeof variant>[]>("honey_assign_variant", {
         p_producer_slug: slug,
         p_visitor_id: visitor.id,
@@ -103,7 +122,7 @@ export function publicUseCases(db: Supabase, visitors: ReturnType<typeof createV
     },
     async expose(request: Request, exposureId: string) {
       const visitor = await visitors.require(request);
-      await limit("exposure", 1200, { tag: "visitor", value: visitor, max: 30 });
+      await limit(request, "exposure", 1200, { tag: "visitor", value: visitor, max: 30 });
       const recorded = await db.publicRpc<boolean>("honey_record_exposure", {
         p_exposure_id: exposureId,
         p_visitor_id: visitor,
@@ -122,7 +141,7 @@ export function publicUseCases(db: Supabase, visitors: ReturnType<typeof createV
       const contact = input.contact_channel === "email"
         ? input.contact_value.toLowerCase()
         : input.contact_value;
-      await limit("sample", 300, { tag: "visitor", value: visitor, max: 10 }, {
+      await limit(request, "sample", 300, { tag: "visitor", value: visitor, max: 10 }, {
         tag: "contact",
         value: `${input.contact_channel}:${contact}`,
         max: 20,

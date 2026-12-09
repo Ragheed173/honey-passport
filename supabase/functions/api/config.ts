@@ -5,6 +5,8 @@ export interface Config {
   publicWebOrigin: string;
   publicStorageOrigin: string;
   visitorSecret: Uint8Array;
+  /** Shared with the first-party proxy. Without it, per-client limits are disabled. */
+  proxySecret?: Uint8Array;
 }
 
 type Env = (name: string) => string | undefined;
@@ -38,12 +40,24 @@ export function readConfig(env: Env): Config {
       "Configure SUPABASE_URL, HONEY_WEB_ORIGIN and a 32-byte hex HONEY_VISITOR_SECRET.",
     );
   }
+  const proxy = env("HONEY_PROXY_SECRET");
+  if (proxy && !/^[0-9a-f]{64}$/i.test(proxy)) {
+    throw new Error("HONEY_PROXY_SECRET must be 32 bytes encoded as 64 hex characters.");
+  }
+  if (!proxy) {
+    console.error(JSON.stringify({ event: "proxy_secret_missing", status: 0, operation: "config" }));
+  }
   return {
+    proxySecret: proxy ? hexBytes(proxy) : undefined,
     supabaseUrl: new URL(supabaseUrl).origin,
     publishableKey: key(env, "SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEYS"),
     serviceKey: key(env, "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS"),
     publicWebOrigin: publicOrigin(web),
     publicStorageOrigin: publicOrigin(env("HONEY_STORAGE_ORIGIN") ?? supabaseUrl),
-    visitorSecret: Uint8Array.from(secret.match(/../g)!, (octet) => Number.parseInt(octet, 16)),
+    visitorSecret: hexBytes(secret),
   };
+}
+
+function hexBytes(value: string): Uint8Array {
+  return Uint8Array.from(value.match(/../g)!, (octet) => Number.parseInt(octet, 16));
 }
