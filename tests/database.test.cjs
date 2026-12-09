@@ -336,3 +336,79 @@ test('a request refused by a narrow rate budget does not consume the global budg
         await pool.query('delete from honey.api_rate_buckets where key_hash in ($1, $2)', [narrow, shared]);
     }
 });
+
+test('trust answers are ordered, idempotent, private and aggregated without identifiers', async (t) => {
+    const client = await pool.connect();
+    await client.query('begin');
+    t.after(async () => {
+        await client.query('rollback');
+        client.release();
+    });
+    const marketer = await createStaff(client, demoProducer, 'marketing');
+    const otherProducer = randomUUID();
+    await client.query('insert into honey.producers (id, slug, name_ar, name_en) values ($1, $2, $3, $4)',
+        [otherProducer, `test-${otherProducer}`, 'منتج تجريبي آخر', 'Second test producer']);
+    const outsider = await createStaff(client, otherProducer, 'producer');
+    const backend = (query, args) => asRole(client, 'service_role', '', query, args);
+    const staff = (user, query, args) => asRole(client, 'authenticated', user, query, args);
+    const anon = (query, args) => asRole(client, 'anon', '', query, args);
+    const trustSql = 'select public.honey_record_trust($1, $2, $3, $4::smallint) as result';
+    const metricsSql = 'select * from public.honey_trust_metrics($1)';
+    const visitor = randomUUID();
+    const stranger = randomUUID();
+    const [assigned] = await backend(assignSql, [demoSlug, visitor]);
+    const exposure = assigned.exposure_id;
+    const baseline = (await staff(marketer, metricsSql, [demoExperiment])).find((row) => row.slot === assigned.slot);
+
+    await t.test('the answers can only follow the documented order and rules', async () => {
+        await assert.rejects(backend(trustSql, [exposure, visitor, 'after', 5]), { code: '55000', message: 'trust_before_required' });
+        await assert.rejects(backend(trustSql, [exposure, stranger, 'before', 5]), { code: '22023', message: 'exposure_not_found' });
+        for (const bad of [0, 8]) {
+            await assert.rejects(backend(trustSql, [exposure, visitor, 'before', bad]), { code: '22023' });
+        }
+        await assert.rejects(backend(trustSql, [exposure, visitor, 'during', 4]), { code: '22023' });
+        const [first] = await backend(trustSql, [exposure, visitor, 'before', 4]);
+        assert.equal(first.result.recorded, true);
+        const [replay] = await backend(trustSql, [exposure, visitor, 'before', 4]);
+        assert.deepEqual(replay.result, first.result);
+        await assert.rejects(backend(trustSql, [exposure, visitor, 'before', 5]), { code: '22023', message: 'trust_before_conflict' });
+        await backend(trustSql, [exposure, visitor, 'after', 6]);
+        await backend(trustSql, [exposure, visitor, 'after', 6]);
+        await assert.rejects(backend(trustSql, [exposure, visitor, 'after', 7]), { code: '22023', message: 'trust_after_conflict' });
+    });
+
+    await t.test('raw answers are not readable by any API role', async () => {
+        for (const run of [
+            () => backend('select * from honey.trust_responses'),
+            () => anon('select * from honey.trust_responses'),
+            () => staff(marketer, 'select * from honey.trust_responses'),
+        ]) await assert.rejects(run(), { code: '42501' });
+        await assert.rejects(anon(trustSql, [exposure, visitor, 'before', 4]), { code: '42501' });
+        await assert.rejects(staff(marketer, trustSql, [exposure, visitor, 'before', 4]), { code: '42501' });
+    });
+
+    await t.test('staff see per-variant aggregates only, scoped to their producer', async () => {
+        assert.deepEqual(await backend(exposeSql, [exposure, visitor]), [{ recorded: true }]);
+        const rows = await staff(marketer, metricsSql, [demoExperiment]);
+        assert.equal(rows.length, 3);
+        const row = rows.find((item) => item.slot === assigned.slot);
+        assert.deepEqual(Object.keys(row).sort(), ['lift_sum', 'lift_sum_squares', 'mean_after', 'mean_before',
+            'n_trust', 'slot', 'theme', 'unique_exposed', 'unique_requesting']);
+        assert.equal(Number(row.n_trust) - Number(baseline.n_trust), 1);
+        assert.equal(Number(row.lift_sum) - Number(baseline.lift_sum), 2);
+        assert.equal(Number(row.lift_sum_squares) - Number(baseline.lift_sum_squares), 4);
+        assert.equal(Number(row.unique_exposed) - Number(baseline.unique_exposed), 1);
+        assert.ok(!JSON.stringify(rows).includes(visitor));
+        await assert.rejects(staff(outsider, metricsSql, [demoExperiment]), { code: '42501' });
+        await assert.rejects(anon(metricsSql, [demoExperiment]), { code: '42501' });
+    });
+
+    await t.test('answers stop when the experiment is no longer active, but replays still succeed', async () => {
+        const late = randomUUID();
+        const [lateAssignment] = await backend(assignSql, [demoSlug, late]);
+        await client.query("update honey.experiments set status = 'closed', closed_at = clock_timestamp() where id = $1", [demoExperiment]);
+        await assert.rejects(backend(trustSql, [lateAssignment.exposure_id, late, 'before', 3]), { code: '55000', message: 'active_experiment_required' });
+        const [replay] = await backend(trustSql, [exposure, visitor, 'before', 4]);
+        assert.equal(replay.result.recorded, true);
+    });
+});

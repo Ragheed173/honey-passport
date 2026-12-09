@@ -6,6 +6,7 @@ import {
   type publicBatch,
   type publicProducer,
   type sampleInput,
+  type trustInput,
   type scanStatus,
   type variant,
 } from "../_shared/contracts.ts";
@@ -26,7 +27,7 @@ type Projection = { status: "unknown" } | {
 
 // Per-minute budgets for one network client. Mobile carriers put many people behind one
 // address, so these are generous for people and still far below the global budgets.
-const clientBudget = { lookup: 120, scan: 60, assignment: 60, exposure: 60, sample: 20 };
+const clientBudget = { lookup: 120, scan: 60, assignment: 60, exposure: 60, trust: 60, sample: 20 };
 
 export function publicUseCases(
   db: Supabase,
@@ -135,6 +136,17 @@ export function publicUseCases(
         );
       }
       return { recorded };
+    },
+    async trust(request: Request, input: z.infer<typeof trustInput>) {
+      const visitor = await visitors.require(request);
+      await limit(request, "trust", 1200, { tag: "visitor", value: visitor, max: 30 });
+      await db.publicRpc("honey_record_trust", {
+        p_exposure_id: input.exposure_id,
+        p_visitor_id: visitor,
+        p_phase: input.phase,
+        p_score: input.score,
+      });
+      return { recorded: true as const };
     },
     async sample(request: Request, input: z.infer<typeof sampleInput>) {
       const visitor = await visitors.require(request);

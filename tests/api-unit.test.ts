@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createApp } from "../supabase/functions/api/app.ts";
 import { readBytes } from "../supabase/functions/api/bytes.ts";
 import { normalizeAddress } from "../supabase/functions/api/clients.ts";
+import { analyze, type ArmData } from "../supabase/functions/_shared/stats.ts";
 import type { Config } from "../supabase/functions/api/config.ts";
 import { ApiError } from "../supabase/functions/api/errors.ts";
 import { createVisitors } from "../supabase/functions/api/visitors.ts";
@@ -175,4 +176,149 @@ Deno.test("client addresses are reduced to what a client cannot cheaply rotate",
   for (const bad of ["", "256.1.1.1", "1.2.3", "1.2.3.4.5", "2001:db8::1::2", "abc", "1:2:3:4:5:6:7", "g::1"]) {
     assert.equal(normalizeAddress(bad), null, bad);
   }
+});
+
+const arm = (over: Partial<ArmData> = {}): ArmData => ({
+  exposed: 100,
+  requested: 10,
+  trustN: 100,
+  liftSum: 100,
+  liftSumSquares: 200,
+  ...over,
+});
+
+Deno.test("conversion posterior uses a uniform Beta prior and stays inside its interval", () => {
+  const { arms } = analyze([arm({ exposed: 10, requested: 2 }), arm()], { draws: 4000 });
+  assert.equal(arms[0].conversion.mean, 3 / 12);
+  for (const { conversion } of arms) {
+    assert.ok(conversion.low < conversion.mean && conversion.mean < conversion.high);
+  }
+  assert.ok(Math.abs(arms.reduce((sum, a) => sum + (a.conversion.probBest ?? 0), 0) - 1) < 1e-9);
+});
+
+Deno.test("a clearly better message is almost surely best, and a winner may be named", () => {
+  const result = analyze([
+    arm({ requested: 60 }),
+    arm({ requested: 8, liftSum: 30, liftSumSquares: 120 }),
+    arm({ requested: 10, liftSum: 40, liftSumSquares: 130 }),
+  ]);
+  assert.ok((result.arms[0].conversion.probBest ?? 0) > 0.99);
+  assert.ok((result.arms[0].lift?.probBest ?? 0) > 0.99);
+  assert.equal(result.conversionWinner, 0);
+  assert.equal(result.liftWinner, 0);
+  assert.equal(result.smallSample, false);
+});
+
+Deno.test("lift is the mean paired change with n - 1 variance", () => {
+  const { arms } = analyze([arm({ trustN: 5, liftSum: 10, liftSumSquares: 26 }), arm()], {
+    draws: 1000,
+  });
+  const lift = arms[0].lift!;
+  assert.equal(lift.mean, 2);
+  const error = Math.sqrt(1.5 / 5);
+  assert.ok(Math.abs(lift.high - (2 + 1.96 * error)) < 1e-9);
+  assert.ok(Math.abs(lift.low - (2 - 1.96 * error)) < 1e-9);
+});
+
+Deno.test("small samples and missing data never produce a winner", () => {
+  const small = analyze([arm({ requested: 90, trustN: 12, liftSum: 60, liftSumSquares: 300 }), arm()]);
+  assert.equal(small.smallSample, true);
+  assert.equal(small.liftWinner, null);
+  const empty = analyze([arm({ trustN: 1, liftSum: 3, liftSumSquares: 9 }), arm({ trustN: 0, liftSum: 0, liftSumSquares: 0 })]);
+  assert.equal(empty.arms[0].lift, null);
+  assert.equal(empty.arms[1].lift, null);
+  assert.equal(empty.liftWinner, null);
+  const onlyOne = analyze([arm(), arm({ trustN: 1, liftSum: 3, liftSumSquares: 9 })]);
+  assert.ok(onlyOne.arms[0].lift);
+  assert.equal(onlyOne.arms[0].lift?.probBest, null);
+  const fewVisitors = analyze([arm({ exposed: 20, requested: 19 }), arm()]);
+  assert.equal(fewVisitors.smallExposure, true);
+  assert.equal(fewVisitors.conversionWinner, null);
+});
+
+Deno.test("results are deterministic for a seed and validate their input", () => {
+  const input = [arm({ requested: 20 }), arm({ requested: 12 }), arm()];
+  assert.deepEqual(analyze(input, { seed: 7 }), analyze(input, { seed: 7 }));
+  assert.notDeepEqual(analyze(input, { seed: 7 }).arms[0].conversion.low,
+    analyze(input, { seed: 8 }).arms[0].conversion.low);
+  assert.throws(() => analyze([arm({ requested: 101 })]), RangeError);
+  assert.throws(() => analyze([arm({ exposed: -1 })]), RangeError);
+  assert.equal(analyze([arm()]).arms[0].conversion.probBest, 1);
+});
+
+const visitorCookie = async () => {
+  const issued = await createVisitors(config).getOrCreate(new Request(config.publicWebOrigin));
+  return issued.cookie!.split(";", 1)[0];
+};
+const exposureId = "50000000-0000-4000-8000-000000000001";
+
+function trustRequest(body: unknown, cookie?: string) {
+  return new Request(config.publicWebOrigin + "/api/v1/landing/trust", {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: {
+      "Content-Type": "application/json",
+      Origin: config.publicWebOrigin,
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+  });
+}
+
+Deno.test("trust answers need the visitor cookie, a valid phase and a 1-7 score", async () => {
+  const calls: Array<{ name: string; body: Record<string, unknown> }> = [];
+  const app = createApp(config, async (url, init) => {
+    const name = String(url).split("/rpc/")[1];
+    calls.push({ name, body: JSON.parse(String(init?.body)) });
+    return Response.json(name === "honey_check_api_limits" ? 0 : { phase: "before", recorded: true });
+  });
+  assert.equal((await app(trustRequest({ exposure_id: exposureId, phase: "before", score: 5 }))).status, 403);
+  const cookie = await visitorCookie();
+  for (const bad of [
+    { exposure_id: exposureId, phase: "before", score: 0 },
+    { exposure_id: exposureId, phase: "before", score: 8 },
+    { exposure_id: exposureId, phase: "before", score: 4.5 },
+    { exposure_id: exposureId, phase: "during", score: 4 },
+    { exposure_id: exposureId, phase: "before", score: 4, note: "free text" },
+  ]) {
+    assert.equal((await app(trustRequest(bad, cookie))).status, 400, JSON.stringify(bad));
+  }
+  assert.equal(calls.filter(({ name }) => name === "honey_record_trust").length, 0);
+  const ok = await app(trustRequest({ exposure_id: exposureId, phase: "before", score: 5 }, cookie));
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { recorded: true });
+  const stored = calls.find(({ name }) => name === "honey_record_trust")!;
+  assert.equal(stored.body.p_exposure_id, exposureId);
+  assert.equal(stored.body.p_phase, "before");
+  assert.equal(stored.body.p_score, 5);
+  assert.match(String(stored.body.p_visitor_id), /^[0-9a-f-]{36}$/);
+});
+
+Deno.test("a repeated trust answer that differs maps to a conflict", async () => {
+  const app = createApp(config, async (url) => {
+    if (String(url).includes("honey_check_api_limits")) return Response.json(0);
+    return Response.json({ code: "22023", message: "trust_before_conflict" }, { status: 400 });
+  });
+  const response = await app(trustRequest({ exposure_id: exposureId, phase: "before", score: 3 }, await visitorCookie()));
+  assert.equal(response.status, 409);
+});
+
+Deno.test("staff trust metrics return aggregates and reject missing tokens", async () => {
+  const row = {
+    slot: "A", theme: "origin", unique_exposed: 40, unique_requesting: 6, n_trust: 31,
+    mean_before: 3.2, mean_after: 4.6, lift_sum: 43, lift_sum_squares: 120,
+  };
+  const app = createApp(config, async (url) => {
+    const target = String(url);
+    if (target.includes("/auth/v1/user")) {
+      return Response.json({ id: "10000000-0000-4000-8000-0000000000aa", role: "authenticated" });
+    }
+    return Response.json([row]);
+  });
+  const path = "/api/v1/staff/experiments/40000000-0000-4000-8000-000000000001/trust";
+  assert.equal((await app(new Request(config.publicWebOrigin + path))).status, 401);
+  const ok = await app(new Request(config.publicWebOrigin + path, {
+    headers: { Authorization: "Bearer aaa.bbb.ccc" },
+  }));
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), [row]);
 });

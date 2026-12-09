@@ -152,6 +152,18 @@ export const operations = {
     requestExample: { exposure_id: example.exposure_id },
     responseExample: { recorded: true },
   },
+  trust: {
+    id: "recordTrust",
+    method: "POST",
+    path: "/landing/trust",
+    access: "browser",
+    summary:
+      "Record the visitor's 1-7 trust answer before or after the assigned message. Requires the visitor cookie. Idempotent; a different score for a recorded phase conflicts.",
+    body: c.trustInput,
+    response: c.trustResult,
+    requestExample: { exposure_id: example.exposure_id, phase: "before", score: 4 },
+    responseExample: { recorded: true },
+  },
   sample: {
     id: "submitSample",
     method: "POST",
@@ -331,6 +343,27 @@ export const operations = {
       unique_exposed: 50,
       unique_requesting: 5,
       conversion_rate: 0.1,
+    }],
+  },
+  trustResults: {
+    id: "trustMetrics",
+    method: "GET",
+    path: "/staff/experiments/{experiment_id}/trust",
+    access: "staff",
+    summary:
+      "Aggregate trust answers by variant: paired count, mean before and after, and the sum and sum of squares of the change, so clients can compute lift and its uncertainty. No row-level data.",
+    params: c.experimentParams,
+    response: c.trustMetrics,
+    responseExample: [{
+      slot: "A",
+      theme: "origin",
+      unique_exposed: 50,
+      unique_requesting: 5,
+      n_trust: 40,
+      mean_before: 3.1,
+      mean_after: 4.4,
+      lift_sum: 52,
+      lift_sum_squares: 118,
     }],
   },
   scans: {

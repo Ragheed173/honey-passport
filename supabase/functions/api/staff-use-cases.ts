@@ -118,6 +118,9 @@ export function staffUseCases(webOrigin: string) {
     experimentMetrics(staff: Session, experimentId: string) {
       return staff.rpc("honey_experiment_metrics", { p_experiment_id: experimentId });
     },
+    trustMetrics(staff: Session, experimentId: string) {
+      return staff.rpc("honey_trust_metrics", { p_experiment_id: experimentId });
+    },
     async scanMetrics(staff: Session, producerId: string, since: string) {
       const rows = await staff.rpc<unknown[]>("honey_scan_metrics", {
         p_producer_id: producerId,

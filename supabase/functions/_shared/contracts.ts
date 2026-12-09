@@ -89,6 +89,10 @@ export const variant = z.object({
 export const assignment = z.object({ variant: variant.nullable() });
 export const exposureInput = z.strictObject({ exposure_id: uuid });
 export const exposureResult = z.object({ recorded: z.literal(true) });
+export const trustPhase = z.enum(["before", "after"]);
+export const trustScore = z.number().int().min(1).max(7);
+export const trustInput = z.strictObject({ exposure_id: uuid, phase: trustPhase, score: trustScore });
+export const trustResult = z.object({ recorded: z.literal(true) });
 const sampleFields = {
   exposure_id: uuid,
   request_id: uuid,
@@ -185,6 +189,17 @@ export const experimentMetrics = z.array(z.object({
   unique_exposed: nonNegativeCount,
   unique_requesting: nonNegativeCount,
   conversion_rate: z.number().min(0).max(1).nullable(),
+}));
+export const trustMetrics = z.array(z.object({
+  slot,
+  theme,
+  unique_exposed: nonNegativeCount,
+  unique_requesting: nonNegativeCount,
+  n_trust: nonNegativeCount,
+  mean_before: z.number().min(1).max(7).nullable(),
+  mean_after: z.number().min(1).max(7).nullable(),
+  lift_sum: z.number().int(),
+  lift_sum_squares: nonNegativeCount,
 }));
 export const scanMetrics = z.object({
   first_scans: nonNegativeCount,

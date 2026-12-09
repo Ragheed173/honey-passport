@@ -49,6 +49,7 @@ export function createApp(config: Config, doFetch = fetch) {
       o.expose,
       async ({ request, body }) => ({ data: await pub.expose(request, body.exposure_id) }),
     ),
+    bind(o.trust, async ({ request, body }) => ({ data: await pub.trust(request, body) })),
     bind(o.sample, async ({ request, body }) => ({ data: await pub.sample(request, body) })),
     bind(o.producers, async ({ staff }) => ({ data: await owners.producers(staff) })),
     bind(o.batches, async ({ staff, params, query }) => ({
@@ -110,6 +111,9 @@ export function createApp(config: Config, doFetch = fetch) {
     })),
     bind(o.variants, async ({ staff, params }) => ({
       data: await owners.experimentMetrics(staff, params.experiment_id),
+    })),
+    bind(o.trustResults, async ({ staff, params }) => ({
+      data: await owners.trustMetrics(staff, params.experiment_id),
     })),
     bind(o.scans, async ({ staff, params, query }) => ({
       data: await owners.scanMetrics(staff, params.producer_id, query.since),
