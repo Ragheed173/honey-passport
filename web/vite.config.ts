@@ -31,7 +31,10 @@ export default defineConfig(({ mode }) => {
       },
     }],
     resolve: {
-      alias: { '@contract': path('../supabase/functions/_shared/contracts.ts') },
+      alias: {
+        '@contract': path('../supabase/functions/_shared/contracts.ts'),
+        '@stats': path('../supabase/functions/_shared/stats.ts'),
+      },
       dedupe: ['react', 'react-dom', 'zod'],
     },
     server: {

@@ -2,12 +2,12 @@ import { z, type ZodType } from 'zod';
 import {
   attachment, batch, batchInput, codes, issuanceInput, publishInput, uploadedAttachment,
   assignment, errorEnvelope, experiments, experimentMetrics, exposureResult, passport,
-  sampleResult, scanMetrics, scanResult, staffProducer,
+  sampleResult, scanMetrics, scanResult, staffProducer, trustMetrics, trustResult,
   beekeeperProfile, beekeeperInput, beekeeperSelection, selectBeekeeperInput, uploadedPortrait, signedPortrait, publicBeekeeper,
 } from '@contract';
 import type { EvidenceKind, EvidenceMime } from '@contract';
 import type { input, output } from 'zod';
-import type { sampleInput } from '@contract';
+import type { sampleInput, trustInput } from '@contract';
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly retryAfter?: number) {
@@ -47,6 +47,8 @@ export type CodeStatus = output<typeof scanResult>['status'];
 export type Experiment = output<typeof experiments>[number];
 export type Metric = output<typeof experimentMetrics>[number];
 export type Sample = input<typeof sampleInput>;
+export type TrustAnswer = input<typeof trustInput>;
+export type TrustMetric = output<typeof trustMetrics>[number];
 
 export const producerSlug = import.meta.env.VITE_PRODUCER_SLUG || 'naba-al-safa';
 export const localSeed = producerSlug === 'naba-al-safa-demo';
@@ -62,6 +64,7 @@ export const api = {
     return assigning;
   },
   exposure: (id: string) => request('/landing/exposures', exposureResult, { body: { exposure_id: id } }),
+  trust: (body: TrustAnswer) => request('/landing/trust', trustResult, { body }),
   sample: (body: Sample, signal?: AbortSignal) => request('/landing/samples', sampleResult, { body, signal }),
   lookup: (code: string, signal?: AbortSignal) => request('/passports/lookup', passport, { body: { code }, signal }),
   recordScan: (code: string, id: string) => request('/passports/scans', scanResult, {
@@ -76,6 +79,8 @@ export const staffApi = {
     request(`/staff/producers/${encodeURIComponent(producer)}/experiments`, experiments, { token, signal }),
   experimentMetrics: (id: string, token: string, signal?: AbortSignal) =>
     request(`/staff/experiments/${encodeURIComponent(id)}/metrics`, experimentMetrics, { token, signal }),
+  trustMetrics: (id: string, token: string, signal?: AbortSignal) =>
+    request(`/staff/experiments/${encodeURIComponent(id)}/trust`, trustMetrics, { token, signal }),
   scans: (producer: string, since: string, token: string, signal?: AbortSignal) =>
     request(`/staff/producers/${encodeURIComponent(producer)}/metrics/scans?${new URLSearchParams({ since })}`,
       scanMetrics, { token, signal }),

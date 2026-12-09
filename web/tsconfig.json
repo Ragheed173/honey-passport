@@ -13,6 +13,7 @@
     "baseUrl": ".",
     "paths": {
       "@contract": ["../supabase/functions/_shared/contracts.ts"],
+      "@stats": ["../supabase/functions/_shared/stats.ts"],
       "zod": ["./node_modules/zod"]
     }
   },

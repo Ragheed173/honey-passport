@@ -6,6 +6,8 @@ import type { IconName } from '../../components/Icon';
 import { ApiError, api, errorCopy, localSeed } from '../../lib/api';
 import { useResource } from '../../lib/use-resource';
 import SampleForm from './SampleForm';
+import TrustQuestion from './TrustQuestion';
+import { useTrust } from './use-trust';
 import { useExposure } from './use-exposure';
 
 const highlights: Array<[IconName, string, string]> = [
@@ -17,11 +19,15 @@ const highlights: Array<[IconName, string, string]> = [
 export default function LandingPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const { result, retry } = useResource(api.assignment);
-  const variant = result.status === 'ready' ? result.data.variant : null;
+  const assigned = result.status === 'ready' ? result.data.variant : null;
+  const trust = useTrust(assigned?.exposure_id);
+  // The assigned message stays hidden until the visitor has given the first trust answer.
+  const variant = trust.stage === 'before' ? null : assigned;
   const seedPrefix = 'تجريبي · ';
   const demoHeadline = localSeed && variant?.headline_ar.startsWith(seedPrefix);
   const headline = variant?.headline_ar.slice(demoHeadline ? seedPrefix.length : 0);
   const exposure = useExposure(variant?.exposure_id, heading);
+  const sampleOpen = Boolean(assigned) && trust.stage === 'done';
   const reloadVariant = () => {
     retry();
     heading.current?.focus();
@@ -39,10 +45,14 @@ export default function LandingPage() {
           {headline ?? <>عسل سدر فلسطيني<span>من نبع الصفا</span></>}
         </h1>
         <p>{variant?.body_ar ?? 'تعرّف على منشأ عسل السدر وتفاصيل دفعته من جواز العبوة.'}</p>
-        <div className="cta-row">
-          <a href="#sample" className="button primary">اطلب عيّنة</a>
-          <a href="#honey-passport" className="button secondary"><Icon name="qr" />جواز العسل</a>
-        </div>
+        {assigned && trust.stage === 'before'
+          ? <TrustQuestion phase="before" onSubmit={(score) => trust.save('before', score)} />
+          : <div className="cta-row">
+            <a href="#sample" className="button primary">اطلب عيّنة</a>
+            <a href="#honey-passport" className="button secondary"><Icon name="qr" />جواز العسل</a>
+          </div>}
+        {assigned && trust.stage === 'after' && exposure.state === 'recorded'
+          ? <TrustQuestion phase="after" onSubmit={(score) => trust.save('after', score)} /> : null}
       </div>
       <BrandPhoto variant="jar" hero />
     </section>
@@ -73,7 +83,13 @@ export default function LandingPage() {
           <Notice kind="error">{errorCopy(result.error, 'تعذّر تحميل نموذج العيّنة.')}</Notice>
           <button type="button" className="button form-secondary" onClick={reloadVariant}>حاول مرة أخرى</button>
         </div> : null}
-        {result.status === 'ready' && !variant ? <p role="status">طلبات العيّنات غير متاحة حالياً.</p> : null}
+        {result.status === 'ready' && !assigned ? <p role="status">طلبات العيّنات غير متاحة حالياً.</p> : null}
+        {assigned && !sampleOpen && !(trust.stage === 'after' && exposure.state !== 'recorded') ? <p className="sample-state" role="status">
+          <a href="#hero-heading" onClick={() => heading.current?.focus()}>
+            {trust.stage === 'before' ? 'أجب عن سؤال الثقة في أعلى الصفحة لعرض الرسالة وفتح النموذج.'
+              : 'أجب عن سؤال الثقة بعد قراءة الرسالة لفتح النموذج.'}
+          </a>
+        </p> : null}
         {variant ? <>
           {exposure.state === 'waiting' ? <p className="sample-state" role="status">
             <a href="#hero-heading">اعرض رسالة العيّنة لفتح النموذج</a>
@@ -90,8 +106,8 @@ export default function LandingPage() {
               }
             }}>حاول مرة أخرى</button>
           </div> : null}
-          <SampleForm key={variant.exposure_id} exposureId={variant.exposure_id}
-            ready={exposure.state === 'recorded'} refresh={reloadVariant} />
+          {sampleOpen ? <SampleForm key={variant.exposure_id} exposureId={variant.exposure_id}
+            ready={exposure.state === 'recorded'} refresh={reloadVariant} /> : null}
         </> : null}
       </div>
     </section>

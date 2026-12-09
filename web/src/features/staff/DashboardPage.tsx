@@ -8,6 +8,7 @@ import type { Metric } from '../../lib/api';
 import { numberText, rateText } from '../../lib/format';
 import { useResource } from '../../lib/use-resource';
 import { signOut, useStaffSession } from './session';
+import TrustAnalysis from './TrustAnalysis';
 
 const themeText = { origin: 'المنشأ الفلسطيني', lab_report: 'شفافية الفحص', tasting: 'تجربة الطعم' };
 const versionState = { draft: 'مسودة', active: 'نشطة', closed: 'مغلقة' };
@@ -115,6 +116,7 @@ function DashboardData({ producer, token }: { producer: string; token: string })
       {experiment && metrics.result.status === 'error'
         ? <Retry text={errorCopy(metrics.result.error, 'تعذّر تحميل نتائج الرسائل.')} retry={metrics.retry} /> : null}
       {experiment && metrics.result.status === 'ready' ? <Comparison rows={metrics.result.data} /> : null}
+      {experiment ? <TrustAnalysis key={experiment.id} experimentId={experiment.id} token={token} /> : null}
       <section className="card" aria-labelledby="scan-heading">
         <div className="card-heading"><div><h2 id="scan-heading">نشاط مسح الرموز</h2>
           <p className="small subtle">اختر فترة المسح.</p></div>

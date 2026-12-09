@@ -1,0 +1,11 @@
+.trust-analysis { grid-column: 1 / -1; }
+.bayes-table { min-width: 58rem; }
+.bayes-table td { white-space: nowrap; }
+.lift-range { display: block; width: min(100%, 9rem); height: .75rem; margin-block-start: .3rem; }
+.lift-range .zero { stroke: var(--muted); stroke-width: .6; stroke-dasharray: 1.4 1.4; vector-effect: non-scaling-stroke; }
+.lift-range .span { stroke: #a3662d; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.lift-range .mean { fill: var(--brown); }
+.how-to-read { margin-block-start: 1rem; border-block-start: 1px solid var(--line); padding-block-start: .85rem; }
+.how-to-read summary { cursor: pointer; font-weight: 700; }
+.how-to-read summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.how-to-read ul { display: grid; gap: .6rem; margin: .7rem 0 0; padding-inline-start: 1.2rem; line-height: 1.85; }
