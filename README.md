@@ -71,6 +71,7 @@ Remove-Item Env:HONEY_TEST_DATABASE_URL, Env:HONEY_TEST_API, Env:HONEY_TEST_ANON
 | [docs/openapi.json](docs/openapi.json) | OpenAPI 3.1 schema and request and response examples |
 | [docs/edge-api.md](docs/edge-api.md) | Integration, operational controls, and endpoint examples |
 | [docs/architecture.md](docs/architecture.md) | C4 and sequence diagrams, with architectural decision records |
+| [docs/release-checklist.md](docs/release-checklist.md) | Ordered steps to deploy and verify this release |
 | [docs/reading-results.md](docs/reading-results.md) | How to read the trust and conversion results, in Arabic |
 | [docs/backend-interface.md](docs/backend-interface.md) | RPC signatures, privileges, responses, and integration flows |
 
