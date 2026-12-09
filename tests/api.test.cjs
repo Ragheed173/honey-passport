@@ -103,6 +103,8 @@ after(async () => {
             });
             assert.ok(deletion.ok, 'Storage test fixture cleanup failed.');
         }
+        await pool.query(`delete from honey.trust_responses where exposure_id in
+            (select id from honey.exposures where visitor_id = any($1::uuid[]))`, [[...visitors]]);
         await pool.query(`delete from honey.sample_requests where exposure_id in
             (select id from honey.exposures where visitor_id = any($1::uuid[]))`, [[...visitors]]);
         await pool.query('delete from honey.exposures where visitor_id = any($1::uuid[])', [[...visitors]]);
@@ -273,6 +275,41 @@ test('signed visitors see one variant, sample retries replay, marketing gets onl
     assert.deepEqual(Object.keys(delta).sort(),
         ['conversion_rate', 'slot', 'theme', 'unique_exposed', 'unique_requesting']);
     await api(metricPath, { token: outsider, expected: 403 });
+});
+
+test('trust answers follow the order, replay safely and reach staff only as aggregates', async () => {
+    const first = await browserPost('/landing/assignment', { producer_slug: 'naba-al-safa-demo' });
+    const visit = first.visit;
+    const { exposure_id, slot } = first.data.variant;
+    const answer = (phase, score, cookie = visit, expected = 200) =>
+        browserPost('/landing/trust', { exposure_id, phase, score }, cookie, expected);
+    const trustPath = `/staff/experiments/${experiment}/trust`;
+    const baseline = (await api(trustPath, { token: marketer })).data.find((row) => row.slot === slot);
+
+    await answer('before', 4, visit.replace(/.$/, (last) => last === 'a' ? 'b' : 'a'), 403);
+    await answer('before', 4, null, 403);
+    await answer('after', 6, visit, 409);
+    await browserPost('/landing/trust', { exposure_id, phase: 'before', score: 9 }, visit, 400);
+    await browserPost('/landing/trust', { exposure_id, phase: 'before', score: 4, note: 'x' }, visit, 400);
+    const other = await browserPost('/landing/assignment', { producer_slug: 'naba-al-safa-demo' });
+    await browserPost('/landing/trust', { exposure_id, phase: 'before', score: 4 }, other.visit, 400);
+    assert.deepEqual((await answer('before', 4)).data, { recorded: true });
+    assert.deepEqual((await answer('before', 4)).data, { recorded: true });
+    await answer('before', 5, visit, 409);
+    await browserPost('/landing/exposures', { exposure_id }, visit);
+    assert.deepEqual((await answer('after', 6)).data, { recorded: true });
+    assert.deepEqual((await answer('after', 6)).data, { recorded: true });
+    await answer('after', 7, visit, 409);
+
+    await api(trustPath, { expected: 401 });
+    await api(trustPath, { token: outsider, expected: 403 });
+    const row = (await api(trustPath, { token: marketer })).data.find((item) => item.slot === slot);
+    assert.equal(row.n_trust, baseline.n_trust + 1);
+    assert.equal(row.lift_sum, baseline.lift_sum + 2);
+    assert.equal(row.lift_sum_squares, baseline.lift_sum_squares + 4);
+    assert.equal(row.unique_exposed, baseline.unique_exposed + 1);
+    assert.deepEqual(Object.keys(row).sort(), ['lift_sum', 'lift_sum_squares', 'mean_after', 'mean_before',
+        'n_trust', 'slot', 'theme', 'unique_exposed', 'unique_requesting']);
 });
 
 test('public write quotas are enforced and return a retry interval', async () => {
