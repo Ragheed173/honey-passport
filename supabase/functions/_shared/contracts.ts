@@ -55,6 +55,22 @@ export const scanSummary = z.object({
 });
 export const scanResult = z.object({ status: scanStatus, scans: scanSummary.optional() });
 
+/** Fixed descriptions a verified buyer can pick. There is no free text to moderate. */
+export const reviewTag = z.enum(["rich_taste", "thick", "natural", "aroma", "worth_price"]);
+export const reviewInput = z.strictObject({
+  code: z.string().max(128),
+  scan_id: uuid,
+  rating: z.number().int().min(1).max(5),
+  tags: z.array(reviewTag).max(3).refine((tags) => new Set(tags).size === tags.length, "Tags must be distinct."),
+});
+/** Verified reviews across the producer's published batches. average is null until someone rates. */
+export const reviewSummary = z.object({
+  count: nonNegativeCount,
+  average: z.number().min(1).max(5).nullable(),
+  tags: z.array(z.object({ tag: reviewTag, count: nonNegativeCount })),
+});
+export const reviewResult = z.object({ recorded: z.literal(true), reviews: reviewSummary });
+
 export const publicProducer = z.object({ name_ar: z.string(), name_en: z.string() });
 export const publicBatch = z.object({
   number: z.string(),
@@ -71,6 +87,7 @@ export const passport = z.discriminatedUnion("status", [
     producer: publicProducer,
     batch: publicBatch,
     scans: scanSummary,
+    reviews: reviewSummary,
     beekeeper: publicBeekeeper.optional(),
     attachments: z.array(z.object({
       kind: attachmentKind,

@@ -352,3 +352,54 @@ Deno.test("a recorded scan returns how often the code was verified, an unknown o
   assert.deepEqual(await gone.json(), { status: "unknown" });
   assert.deepEqual(calls.slice(3), ["honey_check_api_limits", "honey_record_scan"]);
 });
+
+Deno.test("reviews need the visitor cookie, a scan ID, 1-5 stars and distinct known tags", async () => {
+  const calls: Array<{ name: string; body: Record<string, unknown> }> = [];
+  const summary = { count: 3, average: 4.33, tags: [{ tag: "thick", count: 2 }] };
+  const app = createApp(config, async (url, init) => {
+    const name = String(url).split("/rpc/")[1];
+    calls.push({ name, body: JSON.parse(String(init?.body)) });
+    if (name === "honey_check_api_limits") return Response.json(0);
+    if (name === "honey_record_review" && calls.filter((c) => c.name === name).length > 1) {
+      return Response.json({ code: "22023", message: "review_conflict" }, { status: 400 });
+    }
+    return Response.json(summary);
+  });
+  const reviewRequest = (body: unknown, cookie?: string) =>
+    new Request(config.publicWebOrigin + "/api/v1/passports/reviews", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: {
+        "Content-Type": "application/json",
+        Origin: config.publicWebOrigin,
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
+    });
+  const valid = { code: "AB".repeat(24), scan_id: crypto.randomUUID(), rating: 5, tags: ["thick"] };
+  assert.equal((await app(reviewRequest(valid))).status, 403);
+  const cookie = await visitorCookie();
+  for (const bad of [
+    { ...valid, rating: 0 },
+    { ...valid, rating: 6 },
+    { ...valid, rating: 4.5 },
+    { ...valid, tags: ["sweet"] },
+    { ...valid, tags: ["thick", "thick"] },
+    { ...valid, tags: ["thick", "aroma", "natural", "rich_taste"] },
+    { ...valid, comment: "free text" },
+    { code: valid.code, rating: 5, tags: [] },
+  ]) {
+    assert.equal((await app(reviewRequest(bad, cookie))).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await app(reviewRequest({ ...valid, code: "not-a-code" }, cookie))).status, 400);
+  assert.equal(calls.filter(({ name }) => name === "honey_record_review").length, 0);
+  const ok = await app(reviewRequest(valid, cookie));
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { recorded: true, reviews: summary });
+  const stored = calls.find(({ name }) => name === "honey_record_review")!;
+  assert.equal(stored.body.p_code, "ab".repeat(24));
+  assert.equal(stored.body.p_scan_id, valid.scan_id);
+  assert.equal(stored.body.p_rating, 5);
+  assert.deepEqual(stored.body.p_tags, ["thick"]);
+  assert.match(String(stored.body.p_visitor_id), /^[0-9a-f-]{36}$/);
+  assert.equal((await app(reviewRequest({ ...valid, rating: 2 }, cookie))).status, 409);
+});

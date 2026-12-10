@@ -422,3 +422,59 @@ test('trust answers are ordered, idempotent, private and aggregated without iden
         assert.equal(replay.result.recorded, true);
     });
 });
+
+test('only a recorded scan can leave one fixed-form review per jar, shown as a producer summary', async (t) => {
+    const client = await pool.connect();
+    await client.query('begin');
+    t.after(async () => {
+        await client.query('rollback');
+        client.release();
+    });
+    const backend = (query, args) => asRole(client, 'service_role', '', query, args);
+    const anon = (query, args) => asRole(client, 'anon', '', query, args);
+    const reviewSql = 'select public.honey_record_review($1, $2, $3, $4::smallint, $5::text[]) as reviews';
+    const review = async (...args) => (await backend(reviewSql, args))[0].reviews;
+    const scan = async () => {
+        const id = randomUUID();
+        await backend(scanSql, [demoCode, id]);
+        return id;
+    };
+    const [{ passport: before }] = await backend(passportSql, [demoCode]);
+    const base = before.reviews;
+    const [visitor, other] = [randomUUID(), randomUUID()];
+    const scanId = await scan();
+
+    await t.test('nobody can review without a scan or read raw reviews', async () => {
+        await assert.rejects(anon(reviewSql, [demoCode, scanId, visitor, 5, []]), { code: '42501' });
+        await assert.rejects(backend('select * from honey.tasting_reviews'), { code: '42501' });
+        await assert.rejects(review(demoCode, randomUUID(), visitor, 5, []), { code: '22023', message: 'scan_not_found' });
+        await assert.rejects(review('0'.repeat(48), scanId, visitor, 5, []), { code: '22023', message: 'scan_not_found' });
+    });
+
+    await t.test('ratings are 1-5 with at most three distinct known descriptions', async () => {
+        await assert.rejects(review(demoCode, scanId, visitor, 6, []), { code: '22023', message: 'invalid_review' });
+        await assert.rejects(review(demoCode, scanId, visitor, 4, ['thick', 'thick']), { code: '22023', message: 'invalid_review' });
+        await assert.rejects(review(demoCode, scanId, visitor, 4, ['sweet']), { code: '23514' });
+        await assert.rejects(review(demoCode, scanId, visitor, 4, ['thick', 'aroma', 'natural', 'rich_taste']), { code: '23514' });
+    });
+
+    await t.test('one review per jar and visitor, replays succeed and changes conflict', async () => {
+        const first = await review(demoCode, scanId, visitor, 5, ['thick', 'rich_taste']);
+        assert.equal(first.count, base.count + 1);
+        assert.deepEqual(await review(demoCode, scanId, visitor, 5, ['rich_taste', 'thick']), first);
+        await assert.rejects(review(demoCode, scanId, visitor, 4, ['thick', 'rich_taste']), { code: '22023', message: 'review_conflict' });
+        await assert.rejects(review(demoCode, await scan(), visitor, 3, []), { code: '22023', message: 'review_conflict' });
+        await assert.rejects(review(demoCode, scanId, other, 5, ['thick', 'rich_taste']), { code: '22023', message: 'review_conflict' });
+
+        const second = await review(demoCode, await scan(), other, 3, ['thick']);
+        assert.equal(second.count, base.count + 2);
+        const expected = ((base.average ?? 0) * base.count + 8) / (base.count + 2);
+        assert.ok(Math.abs(second.average - expected) < 0.01);
+        const tags = Object.fromEntries(second.tags.map(({ tag, count }) => [tag, count]));
+        const baseTags = Object.fromEntries(base.tags.map(({ tag, count }) => [tag, count]));
+        assert.equal(tags.thick, (baseTags.thick ?? 0) + 2);
+        assert.equal(tags.rich_taste, (baseTags.rich_taste ?? 0) + 1);
+        const [{ passport }] = await backend(passportSql, [demoCode]);
+        assert.deepEqual(passport.reviews, second);
+    });
+});

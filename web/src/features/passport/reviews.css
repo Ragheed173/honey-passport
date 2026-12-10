@@ -1,0 +1,26 @@
+.reviews-card { display: grid; gap: .55rem; }
+.reviews-card h2 { font-size: 1.2rem; }
+.rating-line { display: flex; align-items: center; gap: .6rem; }
+.rating-value { font-size: 2rem; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); }
+.stars { display: inline-flex; gap: .1rem; font-size: 1.25rem; color: var(--line); }
+.stars .on { color: var(--amber); }
+.tag-counts { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.tag-counts li { padding: .3rem .7rem; border-radius: 999px; background: var(--sand); font-size: .88rem; }
+
+.review-form { display: grid; gap: .8rem; margin-block-start: 1rem; padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
+.review-form h3 { font-size: 1.05rem; }
+.review-form fieldset { display: block; border: 0; margin: 0; padding: 0; }
+.review-form legend { font-weight: 700; margin-block-end: .5rem; }
+.review-form .button { justify-self: start; }
+.star-scale { display: flex; gap: .35rem; }
+.star-scale label { position: relative; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); font-size: 1.45rem; color: #cdb89f; cursor: pointer; transition: color var(--motion-press), background var(--motion-press); }
+.star-scale label.chosen { color: var(--amber); background: #fff4dc; border-color: var(--amber); }
+.star-scale input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.star-scale label:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tag-choices { display: flex; flex-wrap: wrap; gap: .4rem; }
+.tag-choice { min-height: 2.6rem; padding: .35rem .85rem; border: 1px solid #a98b70; border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: .92rem; cursor: pointer; }
+.tag-choice[aria-pressed="true"] { background: var(--brown); border-color: var(--brown); color: #fff7e6; }
+.tag-choice:disabled { opacity: .45; cursor: not-allowed; }
+.tag-choice:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.review-done { margin-block-start: 1rem; padding: .8rem 1rem; border-radius: var(--radius-control); background: var(--green-bg); color: var(--green-ink); font-weight: 700; }
+.reviews-card .visually-hidden, .review-form .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

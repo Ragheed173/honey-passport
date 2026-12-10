@@ -186,6 +186,62 @@
                           ],
                           "additionalProperties": false
                         },
+                        "reviews": {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "average": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 1,
+                                  "maximum": 5
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "tags": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "tag": {
+                                    "type": "string",
+                                    "enum": [
+                                      "rich_taste",
+                                      "thick",
+                                      "natural",
+                                      "aroma",
+                                      "worth_price"
+                                    ]
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "tag",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "average",
+                            "tags"
+                          ],
+                          "additionalProperties": false
+                        },
                         "beekeeper": {
                           "type": "object",
                           "properties": {
@@ -286,6 +342,7 @@
                         "producer",
                         "batch",
                         "scans",
+                        "reviews",
                         "attachments"
                       ],
                       "additionalProperties": false
@@ -299,6 +356,20 @@
                       "scans": {
                         "count": 0,
                         "first_on": null
+                      },
+                      "reviews": {
+                        "count": 12,
+                        "average": 4.58,
+                        "tags": [
+                          {
+                            "tag": "rich_taste",
+                            "count": 9
+                          },
+                          {
+                            "tag": "thick",
+                            "count": 7
+                          }
+                        ]
                       },
                       "producer": {
                         "name_ar": "نبع الصفا للتجربة",
@@ -482,6 +553,225 @@
                   "scans": {
                     "count": 3,
                     "first_on": "2026-12-01"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/passports/reviews": {
+      "post": {
+        "operationId": "recordReview",
+        "tags": [
+          "passports"
+        ],
+        "summary": "Rate a jar after recording a scan of it: 1-5 stars and up to three fixed descriptions. Requires the visitor cookie and the scan ID. One review per jar and visitor; an identical retry replays, a different one conflicts. Returns the producer's updated summary.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "The configured website origin. Browsers send it automatically.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "example": "https://honey.example"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "scan_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "rating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "tags": {
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "rich_taste",
+                        "thick",
+                        "natural",
+                        "aroma",
+                        "worth_price"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "code",
+                  "scan_id",
+                  "rating",
+                  "tags"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "code": "dededededededededededededededededededededededede",
+                "scan_id": "70000000-0000-4000-8000-000000000001",
+                "rating": 5,
+                "tags": [
+                  "rich_taste",
+                  "thick"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "recorded": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "reviews": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "average": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 1,
+                              "maximum": 5
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "tag": {
+                                "type": "string",
+                                "enum": [
+                                  "rich_taste",
+                                  "thick",
+                                  "natural",
+                                  "aroma",
+                                  "worth_price"
+                                ]
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "tag",
+                              "count"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "average",
+                        "tags"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "recorded",
+                    "reviews"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "recorded": true,
+                  "reviews": {
+                    "count": 13,
+                    "average": 4.62,
+                    "tags": [
+                      {
+                        "tag": "rich_taste",
+                        "count": 10
+                      },
+                      {
+                        "tag": "thick",
+                        "count": 8
+                      }
+                    ]
                   }
                 }
               }

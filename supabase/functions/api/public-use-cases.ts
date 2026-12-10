@@ -9,6 +9,8 @@ import {
   type trustInput,
   type scanStatus,
   type scanSummary,
+  type reviewInput,
+  type reviewSummary,
   type variant,
 } from "../_shared/contracts.ts";
 import type { z } from "zod";
@@ -24,12 +26,13 @@ type Projection = { status: "unknown" } | {
   producer: z.infer<typeof publicProducer>;
   batch: z.infer<typeof publicBatch>;
   scans: z.infer<typeof scanSummary>;
+  reviews: z.infer<typeof reviewSummary>;
   attachments: Array<{ kind: EvidenceKind; content_type: EvidenceMime; object_path: string }>;
 };
 
 // Per-minute budgets for one network client. Mobile carriers put many people behind one
 // address, so these are generous for people and still far below the global budgets.
-const clientBudget = { lookup: 120, scan: 60, assignment: 60, exposure: 60, trust: 60, sample: 20 };
+const clientBudget = { lookup: 120, scan: 60, assignment: 60, exposure: 60, trust: 60, sample: 20, review: 20 };
 
 export function publicUseCases(
   db: Supabase,
@@ -144,6 +147,22 @@ export function publicUseCases(
         );
       }
       return { recorded };
+    },
+    async review(request: Request, input: z.infer<typeof reviewInput>) {
+      const visitor = await visitors.require(request);
+      const code = normalizedCode(input.code);
+      await limit(request, "review", 600, { tag: "visitor", value: visitor, max: 10 });
+      if (!code.success) {
+        throw new ApiError(400, "invalid_operation", "The operation parameters are invalid.");
+      }
+      const reviews = await db.publicRpc<z.infer<typeof reviewSummary>>("honey_record_review", {
+        p_code: code.data,
+        p_scan_id: input.scan_id,
+        p_visitor_id: visitor,
+        p_rating: input.rating,
+        p_tags: input.tags,
+      });
+      return { recorded: true as const, reviews };
     },
     async trust(request: Request, input: z.infer<typeof trustInput>) {
       const visitor = await visitors.require(request);

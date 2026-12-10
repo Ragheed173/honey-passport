@@ -16,6 +16,7 @@ const other = randomUUID();
 const users = [];
 const visitors = new Set();
 const batches = [];
+const reviewScans = [];
 const codePattern = /^[0-9a-f]{48}$/;
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWr0AAAAASUVORK5CYII=', 'base64');
 const report = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
@@ -103,6 +104,8 @@ after(async () => {
             });
             assert.ok(deletion.ok, 'Storage test fixture cleanup failed.');
         }
+        await pool.query('delete from honey.tasting_reviews where visitor_id = any($1::uuid[])', [[...visitors]]);
+        await pool.query('delete from honey.scan_events where scan_id = any($1::uuid[])', [reviewScans]);
         await pool.query(`delete from honey.trust_responses where exposure_id in
             (select id from honey.exposures where visitor_id = any($1::uuid[]))`, [[...visitors]]);
         await pool.query(`delete from honey.sample_requests where exposure_id in
@@ -316,6 +319,25 @@ test('trust answers follow the order, replay safely and reach staff only as aggr
     assert.equal(row.unique_exposed, baseline.unique_exposed + 1);
     assert.deepEqual(Object.keys(row).sort(), ['lift_sum', 'lift_sum_squares', 'mean_after', 'mean_before',
         'n_trust', 'slot', 'theme', 'unique_exposed', 'unique_requesting']);
+});
+
+test('only a visitor who scanned a jar can review it, and every passport shows the summary', async () => {
+    const code = 'de'.repeat(24);
+    const base = (await lookup(code)).data.reviews;
+    const scan_id = randomUUID();
+    reviewScans.push(scan_id);
+    const { visit } = await browserPost('/passports/scans', { code, scan_id });
+    const body = { code, scan_id, rating: 5, tags: ['natural', 'thick'] };
+    await browserPost('/passports/reviews', body, undefined, 403);
+    await browserPost('/passports/reviews', { ...body, rating: 9 }, visit, 400);
+    await browserPost('/passports/reviews', { ...body, scan_id: randomUUID() }, visit, 400);
+    const { data } = await browserPost('/passports/reviews', body, visit);
+    assert.equal(data.recorded, true);
+    assert.equal(data.reviews.count, base.count + 1);
+    assert.deepEqual((await browserPost('/passports/reviews', body, visit)).data, data);
+    await browserPost('/passports/reviews', { ...body, rating: 2 }, visit, 409);
+    assert.deepEqual((await lookup(code)).data.reviews, data.reviews);
+    assert.deepEqual(Object.keys(data.reviews).sort(), ['average', 'count', 'tags']);
 });
 
 test('public write quotas are enforced and return a retry interval', async () => {

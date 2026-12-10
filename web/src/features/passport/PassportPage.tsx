@@ -8,6 +8,7 @@ import { dateText, numberText } from '../../lib/format';
 import { useResource } from '../../lib/use-resource';
 import { completeScan, pendingScan, scanStorageKey } from './scan-identity';
 import { scanVerdict, type ScanSummary } from './scan-verdict';
+import { ReviewForm, ReviewSummaryCard, type ReviewSummary } from './Reviews';
 import { BeekeeperCard } from '../../components/BeekeeperCard';
 
 const statusCopy = {
@@ -101,6 +102,7 @@ function PassportView({ code }: { code: string }) {
   const initial = result.status === 'ready' ? result.data.passport : undefined;
   const busy = useRef(false);
   const id = useRef<string | undefined>(undefined);
+  const [reviews, setReviews] = useState<ReviewSummary>();
   const [action, setAction] = useState<
     { state: 'idle' | 'sending' } | { state: 'success'; status: CodeStatus; scans?: ScanSummary } | { state: 'error'; error: unknown }
   >({ state: 'idle' });
@@ -159,12 +161,16 @@ function PassportView({ code }: { code: string }) {
           {initial.batch.notes_ar ? <p className="small subtle">{initial.batch.notes_ar}</p> : null}
           <div className="scan-action">
             {action.state === 'error' ? <Notice kind="error">{errorCopy(action.error, 'تعذّر تسجيل المسح. يمكنك إعادة المحاولة.')}</Notice> : null}
-            {action.state === 'success' ? <p role="status" className="subtle small">تم تسجيل هذا المسح.</p>
+            {action.state === 'success' && id.current ? <>
+              <p role="status" className="subtle small">تم تسجيل هذا المسح.</p>
+              <ReviewForm code={code} scanId={id.current} onRecorded={setReviews} />
+            </>
               : <button className="button primary" type="button" onClick={() => void scan()} disabled={action.state === 'sending'}>
                 <Icon name="qr" />{action.state === 'sending' ? 'جارٍ تسجيل المسح…' : action.state === 'error' ? 'أعد تسجيل المسح' : 'سجّل مسح العبوة'}
               </button>}
           </div>
         </article>
+        <ReviewSummaryCard reviews={reviews ?? initial.reviews} />
         {initial.beekeeper && <BeekeeperCard card={initial.beekeeper} refresh={retry} />}
       </div>
       <div className="passport-info"><Evidence passport={initial} receivedAt={result.data.receivedAt} refresh={retry} /></div>

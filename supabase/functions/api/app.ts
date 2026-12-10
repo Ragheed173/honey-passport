@@ -50,6 +50,7 @@ export function createApp(config: Config, doFetch = fetch) {
       async ({ request, body }) => ({ data: await pub.expose(request, body.exposure_id) }),
     ),
     bind(o.trust, async ({ request, body }) => ({ data: await pub.trust(request, body) })),
+    bind(o.review, async ({ request, body }) => ({ data: await pub.review(request, body) })),
     bind(o.sample, async ({ request, body }) => ({ data: await pub.sample(request, body) })),
     bind(o.producers, async ({ staff }) => ({ data: await owners.producers(staff) })),
     bind(o.batches, async ({ staff, params, query }) => ({

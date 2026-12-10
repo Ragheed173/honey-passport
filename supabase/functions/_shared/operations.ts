@@ -106,6 +106,7 @@ export const operations = {
     responseExample: {
       status: "registered",
       scans: { count: 0, first_on: null },
+      reviews: { count: 12, average: 4.58, tags: [{ tag: "rich_taste", count: 9 }, { tag: "thick", count: 7 }] },
       producer,
       batch: {
         number: batchInput.batch_number,
@@ -129,6 +130,21 @@ export const operations = {
     response: c.scanResult,
     requestExample: { code: example.code, scan_id: example.scan_id },
     responseExample: { status: "previously_scanned", scans: { count: 3, first_on: "2026-12-01" } },
+  },
+  review: {
+    id: "recordReview",
+    method: "POST",
+    path: "/passports/reviews",
+    access: "browser",
+    summary:
+      "Rate a jar after recording a scan of it: 1-5 stars and up to three fixed descriptions. Requires the visitor cookie and the scan ID. One review per jar and visitor; an identical retry replays, a different one conflicts. Returns the producer's updated summary.",
+    body: c.reviewInput,
+    response: c.reviewResult,
+    requestExample: { code: example.code, scan_id: example.scan_id, rating: 5, tags: ["rich_taste", "thick"] },
+    responseExample: {
+      recorded: true,
+      reviews: { count: 13, average: 4.62, tags: [{ tag: "rich_taste", count: 10 }, { tag: "thick", count: 8 }] },
+    },
   },
   assign: {
     id: "assignVariant",

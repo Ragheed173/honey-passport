@@ -2,12 +2,12 @@ import { z, type ZodType } from 'zod';
 import {
   attachment, batch, batchInput, codes, issuanceInput, publishInput, uploadedAttachment,
   assignment, errorEnvelope, experiments, experimentMetrics, exposureResult, passport,
-  sampleResult, scanMetrics, scanResult, staffProducer, trustMetrics, trustResult,
+  reviewResult, sampleResult, scanMetrics, scanResult, staffProducer, trustMetrics, trustResult,
   beekeeperProfile, beekeeperInput, beekeeperSelection, selectBeekeeperInput, uploadedPortrait, signedPortrait, publicBeekeeper,
 } from '@contract';
 import type { EvidenceKind, EvidenceMime } from '@contract';
 import type { input, output } from 'zod';
-import type { sampleInput, trustInput } from '@contract';
+import type { reviewInput, sampleInput, trustInput } from '@contract';
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly retryAfter?: number) {
@@ -70,6 +70,7 @@ export const api = {
   recordScan: (code: string, id: string) => request('/passports/scans', scanResult, {
     body: { code, scan_id: id },
   }),
+  recordReview: (body: input<typeof reviewInput>) => request('/passports/reviews', reviewResult, { body }),
 };
 
 export const staffApi = {
