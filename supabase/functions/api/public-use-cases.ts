@@ -8,6 +8,7 @@ import {
   type sampleInput,
   type trustInput,
   type scanStatus,
+  type scanSummary,
   type variant,
 } from "../_shared/contracts.ts";
 import type { z } from "zod";
@@ -22,6 +23,7 @@ type Projection = { status: "unknown" } | {
   status: Exclude<Status, "unknown">;
   producer: z.infer<typeof publicProducer>;
   batch: z.infer<typeof publicBatch>;
+  scans: z.infer<typeof scanSummary>;
   attachments: Array<{ kind: EvidenceKind; content_type: EvidenceMime; object_path: string }>;
 };
 
@@ -107,10 +109,16 @@ export function publicUseCases(
         { tag: "visitor", value: visitor.id, max: 30 },
         ...(code.success ? [{ tag: "code", value: code.data, max: 60 }] : []),
       );
-      const status = code.success
-        ? await db.publicRpc<Status>("honey_record_scan", { p_code: code.data, p_scan_id: scanId })
-        : "unknown";
-      return { status, cookie: visitor.cookie };
+      if (!code.success) return { status: "unknown" as Status, cookie: visitor.cookie };
+      const status = await db.publicRpc<Status>("honey_record_scan", {
+        p_code: code.data,
+        p_scan_id: scanId,
+      });
+      if (status === "unknown") return { status, cookie: visitor.cookie };
+      const scans = await db.publicRpc<z.infer<typeof scanSummary>>("honey_scan_summary", {
+        p_code: code.data,
+      });
+      return { status, scans, cookie: visitor.cookie };
     },
     async assign(request: Request, slug: string) {
       const visitor = await visitors.getOrCreate(request);

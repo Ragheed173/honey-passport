@@ -48,7 +48,12 @@ const nonNegativeCount = z.number().int().nonnegative();
 
 export const codeInput = z.strictObject({ code: z.string().max(128) });
 export const scanInput = codeInput.extend({ scan_id: uuid });
-export const scanResult = z.object({ status: scanStatus });
+/** How often a code has been verified and on which day (Qatar time) it was first verified. */
+export const scanSummary = z.object({
+  count: nonNegativeCount,
+  first_on: z.iso.date().nullable(),
+});
+export const scanResult = z.object({ status: scanStatus, scans: scanSummary.optional() });
 
 export const publicProducer = z.object({ name_ar: z.string(), name_en: z.string() });
 export const publicBatch = z.object({
@@ -65,6 +70,7 @@ export const passport = z.discriminatedUnion("status", [
     status: z.enum(["registered", "previously_scanned"]),
     producer: publicProducer,
     batch: publicBatch,
+    scans: scanSummary,
     beekeeper: publicBeekeeper.optional(),
     attachments: z.array(z.object({
       kind: attachmentKind,

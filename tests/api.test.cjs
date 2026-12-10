@@ -210,6 +210,7 @@ test('producer can issue, upload and publish once; consumers see only selected e
 
     const passive = (await lookup(code)).data;
     assert.equal(passive.status, 'registered');
+    assert.deepEqual(passive.scans, { count: 0, first_on: null });
     assert.equal(passive.attachments.length, 2);
     assert.ok(passive.attachments.every((item) => item.source === 'producer' && item.expires_in === 300 &&
         !('object_path' in item) && !item.url.includes(omitted)));
@@ -226,9 +227,14 @@ test('producer can issue, upload and publish once; consumers see only selected e
     const scanInputs = [randomUUID(), randomUUID()].map((scan_id) => ({ code, scan_id }));
     const replies = await Promise.all(scanInputs.map((body) => browserPost('/passports/scans', body)));
     assert.deepEqual(replies.map(({ data }) => data.status).sort(), ['previously_scanned', 'registered']);
+    assert.ok(replies.every(({ data }) => [1, 2].includes(data.scans.count) && /^\d{4}-\d{2}-\d{2}$/.test(data.scans.first_on)));
     const first = replies.findIndex(({ data }) => data.status === 'registered');
-    assert.equal((await browserPost('/passports/scans', scanInputs[first], replies[first].visit)).data.status, 'registered');
-    assert.equal((await lookup(code)).data.status, 'previously_scanned');
+    const replay = (await browserPost('/passports/scans', scanInputs[first], replies[first].visit)).data;
+    assert.equal(replay.status, 'registered');
+    assert.equal(replay.scans.count, 2);
+    const scanned = (await lookup(code)).data;
+    assert.equal(scanned.status, 'previously_scanned');
+    assert.deepEqual(scanned.scans, replay.scans);
     assert.deepEqual((await browserPost('/passports/scans', { code: 'ff'.repeat(24), scan_id: randomUUID() })).data,
         { status: 'unknown' });
     const { rows: [scanCount] } = await pool.query(`select count(*) from honey.scan_events e

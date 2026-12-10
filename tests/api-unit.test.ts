@@ -322,3 +322,33 @@ Deno.test("staff trust metrics return aggregates and reject missing tokens", asy
   assert.equal(ok.status, 200);
   assert.deepEqual(await ok.json(), [row]);
 });
+
+Deno.test("a recorded scan returns how often the code was verified, an unknown one does not", async () => {
+  const calls: string[] = [];
+  const summary = { count: 6, first_on: "2026-12-01" };
+  const app = createApp(config, async (input) => {
+    const rpc = new URL(input instanceof Request ? input.url : String(input)).pathname.split("/").pop()!;
+    calls.push(rpc);
+    if (rpc === "honey_check_api_limits") return Response.json(0);
+    if (rpc === "honey_record_scan") return Response.json(calls.length > 3 ? "unknown" : "previously_scanned");
+    if (rpc === "honey_scan_summary") return Response.json(summary);
+    throw new Error("unexpected call " + rpc);
+  });
+  const scan = (code: string) =>
+    app(
+      new Request(config.publicWebOrigin + "/api/v1/passports/scans", {
+        method: "POST",
+        body: JSON.stringify({ code, scan_id: crypto.randomUUID() }),
+        headers: { "Content-Type": "application/json", Origin: config.publicWebOrigin },
+      }),
+    );
+  const known = await scan("ab".repeat(24));
+  assert.equal(known.status, 200);
+  assert.deepEqual(await known.json(), { status: "previously_scanned", scans: summary });
+  assert.deepEqual(calls, ["honey_check_api_limits", "honey_record_scan", "honey_scan_summary"]);
+  calls.length = 0;
+  calls.push("seen", "seen", "seen");
+  const gone = await scan("cd".repeat(24));
+  assert.deepEqual(await gone.json(), { status: "unknown" });
+  assert.deepEqual(calls.slice(3), ["honey_check_api_limits", "honey_record_scan"]);
+});

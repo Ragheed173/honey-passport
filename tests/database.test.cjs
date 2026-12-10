@@ -22,6 +22,7 @@ const assignSql = 'select * from public.honey_assign_variant($1, $2)';
 const exposeSql = 'select public.honey_record_exposure($1, $2) as recorded';
 const submitSql = 'select public.honey_submit_sample($1, $2, $3, $4, $5, $6) as id';
 const passportSql = 'select public.honey_get_passport($1) as passport';
+const summarySql = 'select public.honey_scan_summary($1) as scans';
 const fixtureContact = ['Demo Visitor', 'email', 'sample@example.invalid'];
 
 async function identity(client, role, userId = '') {
@@ -74,6 +75,7 @@ test('tenant policies, passport publication, experiment lifecycle and contact is
     await t.test('anonymous has no database passport, storage or write grants', async () => {
         await assert.rejects(anon(passportSql, [demoCode]), { code: '42501' });
         await assert.rejects(anon(scanSql, [demoCode, randomUUID()]), { code: '42501' });
+        await assert.rejects(anon(summarySql, [demoCode]), { code: '42501' });
         await assert.rejects(anon(submitSql, [randomUUID(), randomUUID(), randomUUID(), ...fixtureContact]), { code: '42501' });
         await assert.rejects(anon('select * from honey.batches'), { code: '42501' });
         await assert.rejects(backend('select * from honey.sample_contacts'), { code: '42501' });
@@ -115,6 +117,8 @@ test('tenant policies, passport publication, experiment lifecycle and contact is
         assert.deepEqual(await staff(owner, 'select * from public.honey_export_codes($1)', [issued.issuance_id]), [issued]);
         assert.deepEqual(await backend(passportSql, [draftCode]), [{ passport: { status: 'unknown' } }]);
         assert.deepEqual(await backend(scanSql, [draftCode, randomUUID()]), [{ status: 'unknown' }]);
+        assert.deepEqual(await backend(summarySql, [draftCode]), [{ scans: null }]);
+        assert.deepEqual(await backend(summarySql, ['0'.repeat(48)]), [{ scans: null }]);
     });
 
     await t.test('storage accepts registered paths from the owning producer and publishes selected uploads', async () => {
@@ -288,6 +292,8 @@ test('concurrent issuance, scans, assignment and sample retries commit only once
     assert.equal(new Set(issued.map((item) => item.code)).size, 2);
 
     const code = issued[0].code;
+    const { rows: [fresh] } = await pool.query(passportSql, [issued[1].code]);
+    assert.deepEqual(fresh.passport.scans, { count: 0, first_on: null });
     const scanId = randomUUID();
     const [firstScan, repeatScan] = await race('service_role', '', scanSql, [code, scanId], [code, randomUUID()]);
     assert.deepEqual(firstScan, [{ status: 'registered' }]);
@@ -299,6 +305,10 @@ test('concurrent issuance, scans, assignment and sample retries commit only once
     assert.deepEqual(replay, firstScan);
     const { rows: [pass] } = await pool.query(passportSql, [code]);
     assert.equal(pass.passport.status, 'previously_scanned');
+    const { rows: [{ today }] } = await pool.query("select ((now() at time zone 'Asia/Qatar')::date)::text as today");
+    assert.deepEqual(pass.passport.scans, { count: 2, first_on: today });
+    const { rows: [summary] } = await pool.query(summarySql, [code]);
+    assert.deepEqual(summary.scans, pass.passport.scans);
 
     const [assignment, sameAssignment] = await race('service_role', '', assignSql,
         [demoSlug, visitorId], [demoSlug, visitorId]);

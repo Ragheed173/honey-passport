@@ -38,8 +38,8 @@ export function createApp(config: Config, doFetch = fetch) {
     bind(o.withdrawBeekeeper, async ({ staff, params }) => ({ data: await beekeepers.withdraw(staff, params.batch_id) })),
     bind(o.lookup, async ({ request, body }) => ({ data: await pub.lookup(request, body.code) })),
     bind(o.scan, async ({ request, body }) => {
-      const { cookie, status } = await pub.scan(request, body.code, body.scan_id);
-      return { cookie, data: { status } };
+      const { cookie, ...data } = await pub.scan(request, body.code, body.scan_id);
+      return { cookie, data };
     }),
     bind(o.assign, async ({ request, body }) => {
       const { cookie, variant } = await pub.assign(request, body.producer_slug);

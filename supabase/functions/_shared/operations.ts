@@ -105,6 +105,7 @@ export const operations = {
     requestExample: { code: example.code },
     responseExample: {
       status: "registered",
+      scans: { count: 0, first_on: null },
       producer,
       batch: {
         number: batchInput.batch_number,
@@ -127,7 +128,7 @@ export const operations = {
     body: c.scanInput,
     response: c.scanResult,
     requestExample: { code: example.code, scan_id: example.scan_id },
-    responseExample: { status: "previously_scanned" },
+    responseExample: { status: "previously_scanned", scans: { count: 3, first_on: "2026-12-01" } },
   },
   assign: {
     id: "assignVariant",
