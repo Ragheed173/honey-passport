@@ -7,6 +7,7 @@ import type { CodeStatus, Passport } from '../../lib/api';
 import { dateText, numberText } from '../../lib/format';
 import { useResource } from '../../lib/use-resource';
 import { completeScan, pendingScan, scanStorageKey } from './scan-identity';
+import { scanVerdict, type ScanSummary } from './scan-verdict';
 import { BeekeeperCard } from '../../components/BeekeeperCard';
 
 const statusCopy = {
@@ -18,6 +19,13 @@ const statusCopy = {
 function StatusBanner({ status }: { status: CodeStatus }) {
   const [icon, title, description] = statusCopy[status];
   return <div className={`status ${status}`} role="status">
+    <Icon name={icon} /><div><h2>{title}</h2><p>{description}</p></div>
+  </div>;
+}
+
+function VerdictBanner({ scans, mine }: { scans: ScanSummary; mine: boolean }) {
+  const { tone, icon, title, description } = scanVerdict(scans, mine);
+  return <div className={`status ${tone}`} role="status">
     <Icon name={icon} /><div><h2>{title}</h2><p>{description}</p></div>
   </div>;
 }
@@ -94,7 +102,7 @@ function PassportView({ code }: { code: string }) {
   const busy = useRef(false);
   const id = useRef<string | undefined>(undefined);
   const [action, setAction] = useState<
-    { state: 'idle' | 'sending' } | { state: 'success'; status: CodeStatus } | { state: 'error'; error: unknown }
+    { state: 'idle' | 'sending' } | { state: 'success'; status: CodeStatus; scans?: ScanSummary } | { state: 'error'; error: unknown }
   >({ state: 'idle' });
 
   async function scan() {
@@ -106,7 +114,7 @@ function PassportView({ code }: { code: string }) {
       id.current = pendingScan(key, id.current);
       const response = await api.recordScan(code, id.current);
       completeScan(key);
-      setAction({ state: 'success', status: response.status });
+      setAction({ state: 'success', status: response.status, scans: response.scans });
     } catch (error) {
       setAction({ state: 'error', error });
     } finally {
@@ -115,6 +123,9 @@ function PassportView({ code }: { code: string }) {
   }
 
   const status = action.state === 'success' ? action.status : initial?.status;
+  const mine = action.state === 'success' && Boolean(action.scans);
+  const scans = mine && action.state === 'success' ? action.scans
+    : initial && initial.status !== 'unknown' ? initial.scans : undefined;
   return <section className="narrow inner-page" aria-labelledby="passport-title">
     <div className="page-heading"><div>
       <h1 id="passport-title" className="display">جواز العسل</h1>
@@ -122,7 +133,9 @@ function PassportView({ code }: { code: string }) {
     </div></div>
     {result.status === 'loading' ? <Loading text="جارٍ تحميل الجواز…" /> : null}
     {result.status === 'error' ? <Retry text={errorCopy(result.error, 'جرّب فتح الجواز مرة أخرى.')} retry={retry} /> : null}
-    {initial && status ? <StatusBanner status={initial.status === 'unknown' ? 'unknown' : status} /> : null}
+    {initial && status ? initial.status !== 'unknown' && status !== 'unknown' && scans
+      ? <VerdictBanner scans={scans} mine={mine} />
+      : <StatusBanner status={initial.status === 'unknown' ? 'unknown' : status} /> : null}
     {initial && (initial.status === 'unknown' || status === 'unknown') ? <div className="card empty">
       <h2>تحقّق من الرمز على العبوة</h2>
       <p className="subtle">امسح الرمز مجدداً بكاميرا الهاتف وافتح الرابط الذي يظهر.</p>
@@ -138,6 +151,10 @@ function PassportView({ code }: { code: string }) {
             <div><dt>بلد المنشأ</dt><dd><bdi>{initial.batch.origin_ar}</bdi></dd></div>
             <div><dt>تاريخ الحصاد</dt><dd><DateValue value={initial.batch.harvested_on} /></dd></div>
             <div><dt>تاريخ التعبئة</dt><dd><DateValue value={initial.batch.packed_on} /></dd></div>
+            {scans ? <>
+              <div><dt>مرات التحقق</dt><dd>{numberText(scans.count)}</dd></div>
+              <div><dt>أول تحقق</dt><dd>{scans.first_on ? <DateValue value={scans.first_on} /> : 'لم يُمسح بعد'}</dd></div>
+            </> : null}
           </dl>
           {initial.batch.notes_ar ? <p className="small subtle">{initial.batch.notes_ar}</p> : null}
           <div className="scan-action">
