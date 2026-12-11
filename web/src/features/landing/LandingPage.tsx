@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { BrandPhoto } from '../../components/BrandPhoto';
+import { DohaOffer } from '../../components/DohaOffer';
 import { Notice } from '../../components/Feedback';
 import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/Icon';
@@ -61,6 +62,7 @@ export default function LandingPage() {
         <span className="icon-tile"><Icon name={icon} /></span><div><strong>{title}</strong><span>{caption}</span></div>
       </div>)}
     </div>
+    <div className="shell offer-wrap"><DohaOffer sampleLink="/#sample" /></div>
     <section className="shell route-section" id="honey-passport" aria-labelledby="passport-intro">
       <BrandPhoto reveal />
       <div>

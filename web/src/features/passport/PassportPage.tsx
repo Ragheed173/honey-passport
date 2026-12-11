@@ -10,6 +10,7 @@ import { completeScan, pendingScan, scanStorageKey } from './scan-identity';
 import { scanVerdict, type ScanSummary } from './scan-verdict';
 import { ReviewForm, ReviewSummaryCard, type ReviewSummary } from './Reviews';
 import { BeekeeperCard } from '../../components/BeekeeperCard';
+import { DohaOffer } from '../../components/DohaOffer';
 
 const statusCopy = {
   registered: ['check', 'الرمز مسجّل', 'يرتبط رمز العبوة بالدفعة المعروضة أدناه.'],
@@ -175,6 +176,8 @@ function PassportView({ code }: { code: string }) {
       </div>
       <div className="passport-info"><Evidence passport={initial} receivedAt={result.data.receivedAt} refresh={retry} /></div>
     </div> : null}
+    {result.status === 'ready' && initial && initial.status !== 'unknown' && status !== 'unknown'
+      ? <div className="offer-wrap"><DohaOffer sampleLink="/#sample" /></div> : null}
   </section>;
 }
 

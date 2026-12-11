@@ -237,3 +237,18 @@ dialog::backdrop { background: #2c1a1378; }
   .hero-mark .drop { display: none; }
   .hero-mark .hex { stroke-dashoffset: 0; }
 }
+
+/* Doha offer: proposed riyal price, Arabic and English */
+.offer-wrap { padding-block: clamp(1.5rem, 3vw, 2.5rem) 0; }
+.offer { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.25rem, 3vw, 2.5rem); }
+.offer > div { display: grid; gap: .65rem; align-content: start; justify-items: start; }
+.offer h2 { font-family: var(--font-display); font-size: clamp(1.45rem, 2.6vw, 2rem); line-height: 1.25; }
+.offer-en h2 { font-family: var(--font-ui); font-weight: 700; }
+.offer-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+.offer-price strong { font-family: var(--font-display); font-size: clamp(1.8rem, 3.2vw, 2.4rem); color: var(--amber-ink); line-height: 1.1; }
+.offer-en .offer-price strong { font-family: var(--font-ui); }
+.offer-ar { border-inline-end: 1px solid var(--line); padding-inline-end: clamp(1.25rem, 3vw, 2.5rem); }
+@media (max-width: 639px) {
+  .offer { grid-template-columns: 1fr; }
+  .offer-ar { border-inline-end: 0; padding-inline-end: 0; border-block-end: 1px solid var(--line); padding-block-end: 1.25rem; }
+}
