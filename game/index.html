@@ -27,6 +27,7 @@ html, body { height: 100%; margin: 0; }
 body { background: var(--brown); color: var(--cream); font-family: var(--body); display: grid; place-items: center; padding: 16px; }
 .app { width: min(100%, 440px); display: grid; gap: 12px; }
 header { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+.side { display: grid; justify-items: end; gap: 6px; }
 h1 { margin: 0; font: 400 clamp(2rem, 8vw, 2.6rem)/1.1 var(--display); color: var(--amber); text-wrap: balance; }
 .tag { margin: 0; font-size: .8rem; color: #d9c39a; }
 .hud { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -58,6 +59,8 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
 .admin button { min-height: 40px; padding: 6px 16px; font-size: 1rem; }
 .admin .row { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .admin .num { font: 400 2rem/1 var(--display); min-width: 3ch; font-variant-numeric: tabular-nums; }
+.mute { min-height: 36px; padding: 4px 14px; font-size: .85rem; background: transparent; color: var(--cream); border: 1px solid #ffffff55; }
+.mute[aria-pressed="true"] { background: var(--brown-2); color: #d9c39a; }
 .ghost { background: transparent; color: var(--cream); border: 1px solid #ffffff55; }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
 </style>
@@ -66,7 +69,7 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
 <main class="app">
   <header>
     <h1>نحلة نبع الصفا</h1>
-    <p class="tag">نموذج أولي · لعبة الطاولة</p>
+    <div class="side"><p class="tag">نموذج أولي · لعبة الطاولة</p><button class="mute" id="mute" type="button" aria-pressed="false">الصوت: يعمل</button></div>
   </header>
   <div class="hud" aria-live="polite">
     <div class="stat"><span>النقاط</span><b id="score">٠</b></div>
@@ -125,6 +128,47 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
   var bee = { x: 150, tx: 150, y: 0, flap: 0 };
   var fmt = new Intl.NumberFormat('ar-EG');
   var rand = Math.random;
+
+  // Sound: tiny synthesized cues, no files. The context is created on the first Start tap.
+  var audio = { ctx: null, muted: false };
+  try { audio.muted = localStorage.getItem('honeyBeeMuted') === '1'; } catch (e) {}
+  function ensureAudio() {
+    if (audio.ctx || audio.muted) { if (audio.ctx && audio.ctx.state === 'suspended') audio.ctx.resume(); return; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) { try { audio.ctx = new AC(); } catch (e) { audio.ctx = null; } }
+  }
+  function tone(freq, dur, type, vol, delay, slideTo) {
+    if (!audio.ctx || audio.muted) return;
+    var c = audio.ctx, t0 = c.currentTime + (delay || 0);
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol || .12, t0 + .015);
+    g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+    o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + dur + .03);
+  }
+  var sfx = {
+    start: function () { tone(392, .12, 'triangle', .14); tone(523, .12, 'triangle', .14, .11); tone(659, .22, 'triangle', .16, .22); },
+    real: function (n) { tone(440 * Math.pow(2, Math.min(n, 12) / 12), .13, 'sine', .14); },
+    gold: function () { tone(880, .1, 'triangle', .13); tone(1175, .1, 'triangle', .13, .07); tone(1568, .18, 'triangle', .14, .14); },
+    fake: function () { tone(170, .3, 'sawtooth', .13, 0, 70); tone(120, .3, 'square', .06, 0, 60); },
+    tick: function () { tone(1000, .05, 'square', .06); },
+    win: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, .3, 'triangle', .15, i * .14); }); tone(1047, .6, 'sine', .12, .56); },
+    over: function () { tone(392, .18, 'triangle', .13); tone(330, .3, 'triangle', .13, .16); }
+  };
+  function paintMute() {
+    var b = document.getElementById('mute');
+    b.setAttribute('aria-pressed', audio.muted ? 'true' : 'false');
+    b.textContent = audio.muted ? 'الصوت: متوقف' : 'الصوت: يعمل';
+  }
+  document.getElementById('mute').addEventListener('click', function () {
+    audio.muted = !audio.muted;
+    try { localStorage.setItem('honeyBeeMuted', audio.muted ? '1' : '0'); } catch (e) {}
+    if (!audio.muted) { ensureAudio(); sfx.real(0); }
+    paintMute();
+  });
+  paintMute();
 
   function store(key, fallback) { try { var v = localStorage.getItem(key); return v === null ? fallback : Number(v); } catch (e) { return fallback; } }
   function save(key, value) { try { localStorage.setItem(key, String(value)); } catch (e) {} }
@@ -201,6 +245,7 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
     scoreEl.textContent = fmt.format(0); timeEl.textContent = fmt.format(DURATION); setBar(); showCombo();
   }
   function start() {
+    ensureAudio(); sfx.start();
     reset(); intro.hidden = true; outro.hidden = true; state = 'play'; last = performance.now();
     requestAnimationFrame(loop);
   }
@@ -219,15 +264,15 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
     if (score >= g && stock() > 0) {
       save('honeyBeeStock', stock() - 1);
       var log = store('honeyBeeGiven', 0) + 1; save('honeyBeeGiven', log);
-      var token = String(100 + Math.floor(rand() * 900));
+      var token = String(100 + Math.floor(rand() * 900)); sfx.win();
       var tick = function () { var d = new Date(); reward.innerHTML = 'مبروك! استلم عيّنة العسل من الطاولة<br>رمز الفوز ' + fmt.format(Number(token)) + '<br><span class="clock">' + d.toLocaleTimeString('ar-EG') + '</span>'; };
       tick(); rewardTimer = setInterval(tick, 1000); reward.hidden = false;
       note.textContent = 'اللقب: ملكة الخلية';
     } else if (score >= g) {
-      reward.hidden = false; reward.textContent = 'وصلت للقب ملكة الخلية، لكن عيّنات اليوم نفدت. شكراً لك!';
+      sfx.win(); reward.hidden = false; reward.textContent = 'وصلت للقب ملكة الخلية، لكن عيّنات اليوم نفدت. شكراً لك!';
       note.textContent = '';
     } else {
-      reward.hidden = true;
+      sfx.over(); reward.hidden = true;
       note.textContent = 'تحتاج ' + fmt.format(g) + ' نقطة للفوز. أعلى نتيجة على هذا الجهاز: ' + fmt.format(best);
     }
     outro.hidden = false;
@@ -245,6 +290,7 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
   }
   function pop(text, x, y, color) { pops.push({ text: text, x: x, y: y, life: .8, color: color }); }
 
+  var lastSecond = DURATION;
   var BEE_SPEED = 520, CATCH = 31;
   function update(dt) {
     elapsed += dt; timeLeft -= dt; spawnIn -= dt; clock += dt;
@@ -257,14 +303,17 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
       if (d.amp) d.x = Math.min(Math.max(d.x0 + Math.sin(d.t * d.f + d.ph) * d.amp, 16), W - 16);
       var dx = d.x - bee.x, dy = (d.y + 6) - bee.y;
       if (dx * dx + dy * dy < CATCH * CATCH) {
-        if (d.type === 'fake') { score = Math.max(0, score - 30); streak = 0; shake = .25; pop('−٣٠', d.x, bee.y - 30, '#ff8b78'); }
-        else { streak += 1; var gain = (d.type === 'gold' ? 30 : 10) * multiplier(); score += gain; pop('+' + fmt.format(gain), d.x, bee.y - 30, d.type === 'gold' ? '#fff1a8' : '#ffd77a'); }
+        if (d.type === 'fake') { score = Math.max(0, score - 30); streak = 0; shake = .25; sfx.fake(); pop('−٣٠', d.x, bee.y - 30, '#ff8b78'); }
+        else { streak += 1; if (d.type === 'gold') sfx.gold(); else sfx.real(streak); var gain = (d.type === 'gold' ? 30 : 10) * multiplier(); score += gain; pop('+' + fmt.format(gain), d.x, bee.y - 30, d.type === 'gold' ? '#fff1a8' : '#ffd77a'); }
         scoreEl.textContent = fmt.format(score); showCombo(); drops.splice(i, 1);
       } else if (d.y > H + 30) drops.splice(i, 1);
     }
     for (var j = pops.length - 1; j >= 0; j--) { pops[j].life -= dt; pops[j].y -= 40 * dt; if (pops[j].life <= 0) pops.splice(j, 1); }
     shake = Math.max(0, shake - dt);
-    timeEl.textContent = fmt.format(Math.max(0, Math.ceil(timeLeft))); setBar();
+    var secs = Math.max(0, Math.ceil(timeLeft));
+    if (secs <= 5 && secs !== lastSecond && secs > 0) sfx.tick();
+    lastSecond = secs;
+    timeEl.textContent = fmt.format(secs); setBar();
   }
   function loop(now) {
     if (state !== 'play') return;
@@ -322,7 +371,7 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
   document.getElementById('resetAll').addEventListener('click', function () { save('honeyBeeStock', DEFAULT_STOCK); save('honeyBeeGiven', 0); refreshAdmin(); });
   document.getElementById('closeAdmin').addEventListener('click', function () { admin.hidden = true; });
 
-  reset(); showStock(); render();
+  lastSecond = DURATION; reset(); showStock(); render();
   // Hooks for automated difficulty calibration only.
   window.__game = {
     start: start,
