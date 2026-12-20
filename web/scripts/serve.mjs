@@ -63,7 +63,11 @@ async function proxy(req, res, path) {
   res.setHeader('Cache-Control', 'no-store');
   res.statusCode = response.status;
   if (response.body && req.method !== 'HEAD') {
-    await pipeline(Readable.fromWeb(response.body), res);
+    const source = Readable.fromWeb(response.body);
+    // If the visitor already left, pipeline rejects without listening to the source, and the
+    // upstream timeout would later raise an unhandled error that stops the whole process.
+    source.on('error', () => {});
+    await pipeline(source, res);
   } else {
     res.end();
   }
