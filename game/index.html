@@ -50,6 +50,15 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
 .reward { background: var(--amber); color: var(--brown); padding: 12px 18px; border-radius: 14px; font-weight: 700; line-height: 1.6; }
 .best { color: #d9c39a; font-size: .9rem; }
 .hint { font-size: .8rem; color: #d9c39a; text-align: center; margin: 0; }
+.combo { position: absolute; top: 10px; inset-inline-start: 12px; font: 400 1.6rem/1 var(--display); color: var(--amber); pointer-events: none; }
+.combo[hidden] { display: none; }
+.stock { background: var(--brown-2); color: var(--amber); border-radius: 999px; padding: 6px 16px; font-weight: 700; font-size: .92rem; }
+.clock { font-variant-numeric: tabular-nums; font-size: .85rem; opacity: .85; }
+.overlay.admin { background: #1c0f09; z-index: 2; }
+.admin button { min-height: 40px; padding: 6px 16px; font-size: 1rem; }
+.admin .row { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.admin .num { font: 400 2rem/1 var(--display); min-width: 3ch; font-variant-numeric: tabular-nums; }
+.ghost { background: transparent; color: var(--cream); border: 1px solid #ffffff55; }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
 </style>
 </head>
@@ -66,22 +75,31 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
   <div class="bar" aria-hidden="true"><i id="bar"></i></div>
   <div class="stage" id="stage">
     <canvas id="game" aria-label="ساحة اللعب: حرّك النحلة لالتقاط قطرات العسل"></canvas>
+    <div class="combo" id="combo" hidden>×١</div>
     <section class="overlay" id="intro">
       <h2>اجمع العسل الأصلي</h2>
+      <div class="stock" id="stock"></div>
       <div class="legend" aria-hidden="true">
         <div><canvas id="legReal" width="56" height="64"></canvas><span>أصلي: +١٠</span></div>
         <div><canvas id="legGold" width="56" height="64"></canvas><span>نادر: +٣٠</span></div>
-        <div><canvas id="legFake" width="56" height="64"></canvas><span>مغشوش: −٢٠</span></div>
+        <div><canvas id="legFake" width="56" height="64"></canvas><span>مغشوش: −٣٠</span></div>
       </div>
-      <p>حرّك إصبعك أو الفأرة لتحريك النحلة، وتجنّب القطرات الباهتة. لديك ٤٥ ثانية.</p>
+      <p>القطرات المغشوشة تشبه الأصلية. اجمع الأصلية متتالية لتضاعف نقاطك، وأي قطرة مغشوشة تكسر السلسلة. ٤٥ ثانية فقط.</p>
       <button id="start" type="button">ابدأ اللعب</button>
     </section>
     <section class="overlay" id="outro" hidden>
       <h2 id="tier">نحلة ماهرة</h2>
       <div class="score-big" id="final">٠</div>
-      <div class="reward" id="reward" hidden>اعرض هذه الشاشة على الطاولة واستلم عيّنة عسل</div>
+      <div class="reward" id="reward" hidden></div>
       <p class="best" id="best"></p>
       <button id="again" type="button">لاعب جديد</button>
+    </section>
+    <section class="overlay admin" id="admin" hidden>
+      <h2>إعدادات الطاولة</h2>
+      <div class="row"><span>العيّنات المتبقية</span><button class="ghost" id="stockDown" type="button">−</button><b class="num" id="stockNum">١٠</b><button class="ghost" id="stockUp" type="button">+</button></div>
+      <div class="row"><span>نقاط الفوز</span><button class="ghost" id="goalDown" type="button">−٥٠</button><b class="num" id="goalNum">٥٠٠</b><button class="ghost" id="goalUp" type="button">+٥٠</button></div>
+      <div class="row"><button class="ghost" id="resetAll" type="button">إعادة الضبط (١٠ عيّنات)</button><button id="closeAdmin" type="button">إغلاق</button></div>
+      <p class="best" id="given"></p>
     </section>
   </div>
   <p class="hint">كل عبوة أصلية تحمل رمز QR يثبت أصلها: امسحه على الطاولة وجرّب بنفسك.</p>
@@ -89,21 +107,29 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
 <script>
 (function () {
   var DURATION = 45;
-  var PRIZE_AT = 150;
+  var DEFAULT_STOCK = 10, DEFAULT_GOAL = 900;
   var stage = document.getElementById('stage');
   var canvas = document.getElementById('game');
   var ctx = canvas.getContext('2d');
   var scoreEl = document.getElementById('score');
   var timeEl = document.getElementById('time');
   var barEl = document.getElementById('bar');
+  var comboEl = document.getElementById('combo');
   var intro = document.getElementById('intro');
   var outro = document.getElementById('outro');
-  var W = 300, H = 400, dpr = 1;
+  var admin = document.getElementById('admin');
+  var W = 388, H = 517, dpr = 1;
   var state = 'idle';
-  var score = 0, timeLeft = DURATION, spawnIn = 0, elapsed = 0, last = 0, shake = 0;
+  var score = 0, streak = 0, timeLeft = DURATION, spawnIn = 0, elapsed = 0, last = 0, shake = 0, clock = 0;
   var drops = [], pops = [];
   var bee = { x: 150, tx: 150, y: 0, flap: 0 };
   var fmt = new Intl.NumberFormat('ar-EG');
+  var rand = Math.random;
+
+  function store(key, fallback) { try { var v = localStorage.getItem(key); return v === null ? fallback : Number(v); } catch (e) { return fallback; } }
+  function save(key, value) { try { localStorage.setItem(key, String(value)); } catch (e) {} }
+  function stock() { return store('honeyBeeStock', DEFAULT_STOCK); }
+  function goal() { return store('honeyBeeGoal', DEFAULT_GOAL); }
 
   function resize() {
     var r = stage.getBoundingClientRect();
@@ -138,10 +164,11 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
         c.closePath(); c.fill();
       }
     } else {
-      c.fillStyle = '#8d9a6b'; c.fill();
-      c.strokeStyle = '#5d6a45'; c.lineWidth = 2; c.stroke();
-      c.strokeStyle = '#c4cfa4'; c.lineWidth = 2; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(x - s * .35, y + s * .1); c.lineTo(x + s * .1, y + s * .55); c.moveTo(x + s * .35, y + s * .05); c.lineTo(x - s * .05, y + s * .5); c.stroke();
+      // A fake looks like honey that went off: duller, slightly green, no highlight.
+      var f = c.createLinearGradient(x - s, y - s, x + s, y + s);
+      f.addColorStop(0, '#d9c46a'); f.addColorStop(.6, '#b49a38'); f.addColorStop(1, '#8a7a2c');
+      c.fillStyle = f; c.fill();
+      c.strokeStyle = '#6f6424'; c.lineWidth = 1.5; c.stroke();
     }
   }
   function drawBee(c, x, y, flap) {
@@ -162,62 +189,96 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
     drawDrop(c, ['real', 'gold', 'fake'][i], 28, 34, 17);
   });
 
+  function multiplier() { return Math.min(1 + Math.floor(streak / 4), 6); }
   function setBar() { barEl.style.transform = 'scaleX(' + Math.max(0, timeLeft / DURATION) + ')'; }
-  function reset() { score = 0; timeLeft = DURATION; spawnIn = .3; elapsed = 0; drops = []; pops = []; shake = 0; scoreEl.textContent = fmt.format(0); timeEl.textContent = fmt.format(DURATION); setBar(); }
+  function showCombo() { var m = multiplier(); comboEl.hidden = m < 2; comboEl.textContent = '×' + fmt.format(m); }
+  function showStock() {
+    var n = stock();
+    document.getElementById('stock').textContent = n > 0 ? 'عيّنات الفوز المتبقية اليوم: ' + fmt.format(n) : 'نفدت عيّنات اليوم، والمنافسة على اللقب';
+  }
+  function reset() {
+    score = 0; streak = 0; timeLeft = DURATION; spawnIn = .3; elapsed = 0; drops = []; pops = []; shake = 0;
+    scoreEl.textContent = fmt.format(0); timeEl.textContent = fmt.format(DURATION); setBar(); showCombo();
+  }
   function start() {
     reset(); intro.hidden = true; outro.hidden = true; state = 'play'; last = performance.now();
     requestAnimationFrame(loop);
   }
-  function tierFor(s) { return s >= 300 ? 'ملكة الخلية' : s >= 200 ? 'نحلة خبيرة' : s >= 100 ? 'نحلة ماهرة' : 'نحلة متدرّبة'; }
+  function tierFor(s, g) { var r = s / g; return r >= 1 ? 'ملكة الخلية' : r >= .66 ? 'نحلة خبيرة' : r >= .33 ? 'نحلة ماهرة' : 'نحلة متدرّبة'; }
+
+  var rewardTimer = 0;
   function finish() {
     state = 'over';
-    var best = 0;
-    try { best = Number(localStorage.getItem('honeyBeeBest')) || 0; if (score > best) { best = score; localStorage.setItem('honeyBeeBest', String(best)); } } catch (e) { best = Math.max(best, score); }
-    document.getElementById('tier').textContent = tierFor(score);
+    var g = goal(), best = store('honeyBeeBest', 0);
+    if (score > best) { best = score; save('honeyBeeBest', best); }
+    document.getElementById('tier').textContent = tierFor(score, g);
     document.getElementById('final').textContent = fmt.format(score);
-    document.getElementById('reward').hidden = score < PRIZE_AT;
-    document.getElementById('best').textContent = 'أعلى نتيجة على هذا الجهاز: ' + fmt.format(best);
+    var reward = document.getElementById('reward');
+    clearInterval(rewardTimer);
+    var note = document.getElementById('best');
+    if (score >= g && stock() > 0) {
+      save('honeyBeeStock', stock() - 1);
+      var log = store('honeyBeeGiven', 0) + 1; save('honeyBeeGiven', log);
+      var token = String(100 + Math.floor(rand() * 900));
+      var tick = function () { var d = new Date(); reward.innerHTML = 'مبروك! استلم عيّنة العسل من الطاولة<br>رمز الفوز ' + fmt.format(Number(token)) + '<br><span class="clock">' + d.toLocaleTimeString('ar-EG') + '</span>'; };
+      tick(); rewardTimer = setInterval(tick, 1000); reward.hidden = false;
+      note.textContent = 'اللقب: ملكة الخلية';
+    } else if (score >= g) {
+      reward.hidden = false; reward.textContent = 'وصلت للقب ملكة الخلية، لكن عيّنات اليوم نفدت. شكراً لك!';
+      note.textContent = '';
+    } else {
+      reward.hidden = true;
+      note.textContent = 'تحتاج ' + fmt.format(g) + ' نقطة للفوز. أعلى نتيجة على هذا الجهاز: ' + fmt.format(best);
+    }
     outro.hidden = false;
     document.getElementById('again').focus();
   }
 
+  // Difficulty ramps with progress 0..1: faster drops, denser spawns, more fakes, drifting drops.
   function spawn() {
-    var p = Math.random();
-    var type = p < .08 ? 'gold' : p < .72 ? 'real' : 'fake';
-    var level = Math.min(elapsed / DURATION, 1);
-    drops.push({ type: type, x: 28 + Math.random() * (W - 56), y: -24, v: 130 + level * 170 + Math.random() * 40, s: 13 });
+    var lv = Math.min(elapsed / DURATION, 1);
+    var p = rand(), fakeShare = .3 + lv * .22;
+    var type = p < .06 ? 'gold' : p < 1 - fakeShare ? 'real' : 'fake';
+    var speed = (210 + lv * lv * 230 + rand() * 50) * (type === 'gold' ? 1.35 : 1);
+    var x = 28 + rand() * (W - 56);
+    drops.push({ type: type, x: x, x0: x, y: -24, v: speed, s: 13, t: 0, amp: lv > .3 ? (14 + rand() * 30) * lv : 0, f: 2 + rand() * 2.5, ph: rand() * 6.28 });
   }
   function pop(text, x, y, color) { pops.push({ text: text, x: x, y: y, life: .8, color: color }); }
 
-  function loop(now) {
-    if (state !== 'play') return;
-    var dt = Math.min((now - last) / 1000, .05); last = now;
-    elapsed += dt; timeLeft -= dt; spawnIn -= dt;
-    if (spawnIn <= 0) { spawn(); spawnIn = .9 - Math.min(elapsed / DURATION, 1) * .45 + Math.random() * .12; }
-    bee.x += (bee.tx - bee.x) * Math.min(1, dt * 14); bee.flap += dt * 40;
+  var BEE_SPEED = 520, CATCH = 31;
+  function update(dt) {
+    elapsed += dt; timeLeft -= dt; spawnIn -= dt; clock += dt;
+    var lv = Math.min(elapsed / DURATION, 1);
+    if (spawnIn <= 0) { spawn(); spawnIn = (.62 - lv * .32) + rand() * .1; }
+    var dx0 = bee.tx - bee.x, step = BEE_SPEED * dt;
+    bee.x += Math.abs(dx0) <= step ? dx0 : Math.sign(dx0) * step; bee.flap += dt * 40;
     for (var i = drops.length - 1; i >= 0; i--) {
-      var d = drops[i]; d.y += d.v * dt;
+      var d = drops[i]; d.y += d.v * dt; d.t += dt;
+      if (d.amp) d.x = Math.min(Math.max(d.x0 + Math.sin(d.t * d.f + d.ph) * d.amp, 16), W - 16);
       var dx = d.x - bee.x, dy = (d.y + 6) - bee.y;
-      if (dx * dx + dy * dy < 34 * 34) {
-        if (d.type === 'fake') { score = Math.max(0, score - 20); shake = .25; pop('−٢٠', d.x, bee.y - 30, '#ff8b78'); }
-        else { var gain = d.type === 'gold' ? 30 : 10; score += gain; pop('+' + fmt.format(gain), d.x, bee.y - 30, d.type === 'gold' ? '#fff1a8' : '#ffd77a'); }
-        scoreEl.textContent = fmt.format(score); drops.splice(i, 1);
+      if (dx * dx + dy * dy < CATCH * CATCH) {
+        if (d.type === 'fake') { score = Math.max(0, score - 30); streak = 0; shake = .25; pop('−٣٠', d.x, bee.y - 30, '#ff8b78'); }
+        else { streak += 1; var gain = (d.type === 'gold' ? 30 : 10) * multiplier(); score += gain; pop('+' + fmt.format(gain), d.x, bee.y - 30, d.type === 'gold' ? '#fff1a8' : '#ffd77a'); }
+        scoreEl.textContent = fmt.format(score); showCombo(); drops.splice(i, 1);
       } else if (d.y > H + 30) drops.splice(i, 1);
     }
     for (var j = pops.length - 1; j >= 0; j--) { pops[j].life -= dt; pops[j].y -= 40 * dt; if (pops[j].life <= 0) pops.splice(j, 1); }
     shake = Math.max(0, shake - dt);
     timeEl.textContent = fmt.format(Math.max(0, Math.ceil(timeLeft))); setBar();
-    render();
+  }
+  function loop(now) {
+    if (state !== 'play') return;
+    var dt = Math.min((now - last) / 1000, .05); last = now;
+    update(dt); render();
     if (timeLeft <= 0) { finish(); return; }
     requestAnimationFrame(loop);
   }
   function render() {
     ctx.clearRect(0, 0, W, H);
     ctx.save();
-    if (shake > 0) ctx.translate((Math.random() - .5) * 8, (Math.random() - .5) * 8);
-    // honeycomb hint on the backdrop
+    if (shake > 0) ctx.translate((rand() - .5) * 8, (rand() - .5) * 8);
     ctx.strokeStyle = '#ffffff10'; ctx.lineWidth = 1;
-    for (var r = 0; r < 9; r++) for (var q = 0; q < 6; q++) {
+    for (var r = 0; r < 11; r++) for (var q = 0; q < 8; q++) {
       var hx = q * 62 + (r % 2 ? 31 : 0), hy = r * 54;
       ctx.beginPath(); for (var k = 0; k < 6; k++) { var a = Math.PI / 3 * k + Math.PI / 6; ctx.lineTo(hx + Math.cos(a) * 31, hy + Math.sin(a) * 31); } ctx.closePath(); ctx.stroke();
     }
@@ -234,13 +295,44 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
   stage.addEventListener('pointerdown', function (e) { moveTo(e.clientX); });
   window.addEventListener('keydown', function (e) {
     if (state !== 'play') return;
-    if (e.key === 'ArrowLeft') { bee.tx = Math.max(26, bee.tx - 60); e.preventDefault(); }
-    if (e.key === 'ArrowRight') { bee.tx = Math.min(W - 26, bee.tx + 60); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { bee.tx = Math.max(26, bee.tx - 70); e.preventDefault(); }
+    if (e.key === 'ArrowRight') { bee.tx = Math.min(W - 26, bee.tx + 70); e.preventDefault(); }
   });
   document.getElementById('start').addEventListener('click', start);
-  document.getElementById('again').addEventListener('click', function () { outro.hidden = true; intro.hidden = false; state = 'idle'; reset(); render(); document.getElementById('start').focus(); });
-  reset(); render();
-  window.__game = { start: start, state: function () { return state; } };
+  document.getElementById('again').addEventListener('click', function () {
+    clearInterval(rewardTimer); outro.hidden = true; intro.hidden = false; state = 'idle'; reset(); showStock(); render(); document.getElementById('start').focus();
+  });
+
+  // Table settings: tap the title five times quickly.
+  var taps = [];
+  function refreshAdmin() {
+    document.getElementById('stockNum').textContent = fmt.format(stock());
+    document.getElementById('goalNum').textContent = fmt.format(goal());
+    document.getElementById('given').textContent = 'العيّنات الممنوحة على هذا الجهاز: ' + fmt.format(store('honeyBeeGiven', 0));
+    showStock();
+  }
+  document.querySelector('h1').addEventListener('click', function () {
+    var now = Date.now(); taps = taps.filter(function (t) { return now - t < 2000; }); taps.push(now);
+    if (taps.length >= 5 && state !== 'play') { taps = []; refreshAdmin(); admin.hidden = false; }
+  });
+  document.getElementById('stockUp').addEventListener('click', function () { save('honeyBeeStock', stock() + 1); refreshAdmin(); });
+  document.getElementById('stockDown').addEventListener('click', function () { save('honeyBeeStock', Math.max(0, stock() - 1)); refreshAdmin(); });
+  document.getElementById('goalUp').addEventListener('click', function () { save('honeyBeeGoal', goal() + 50); refreshAdmin(); });
+  document.getElementById('goalDown').addEventListener('click', function () { save('honeyBeeGoal', Math.max(50, goal() - 50)); refreshAdmin(); });
+  document.getElementById('resetAll').addEventListener('click', function () { save('honeyBeeStock', DEFAULT_STOCK); save('honeyBeeGiven', 0); refreshAdmin(); });
+  document.getElementById('closeAdmin').addEventListener('click', function () { admin.hidden = true; });
+
+  reset(); showStock(); render();
+  // Hooks for automated difficulty calibration only.
+  window.__game = {
+    start: start,
+    state: function () { return state; },
+    sim: function (seed) { var s = seed >>> 0; rand = function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; reset(); state = 'sim'; bee.x = bee.tx = W / 2; },
+    step: function (dt) { update(dt); return timeLeft > 0; },
+    view: function () { return { drops: drops, bee: bee, W: W, H: H, score: score, speed: BEE_SPEED }; },
+    steer: function (x) { bee.tx = x; },
+    score: function () { return score; }
+  };
 })();
 </script>
 </body>
