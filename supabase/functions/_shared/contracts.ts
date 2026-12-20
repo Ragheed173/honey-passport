@@ -71,6 +71,12 @@ export const reviewSummary = z.object({
 });
 export const reviewResult = z.object({ recorded: z.literal(true), reviews: reviewSummary });
 
+export const askInput = z.strictObject({
+  code: z.string().max(128),
+  question: z.string().trim().min(2).max(300),
+});
+export const askResult = z.object({ answer: z.string().max(1500) });
+
 export const publicProducer = z.object({ name_ar: z.string(), name_en: z.string() });
 export const publicBatch = z.object({
   number: z.string(),

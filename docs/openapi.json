@@ -591,6 +591,128 @@
         }
       }
     },
+    "/passports/ask": {
+      "post": {
+        "operationId": "askPassport",
+        "tags": [
+          "passports"
+        ],
+        "summary": "Ask a short question about a jar in Arabic. An AI model answers only from the passport's published fields (producer, batch, dates, scan and review counts) and says so when the passport does not hold the answer. Returns 503 assistant_unavailable until the operator configures a model key.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "The configured website origin. Browsers send it automatically.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "example": "https://honey.example"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "question": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "code",
+                  "question"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "code": "dededededededededededededededededededededededede",
+                "question": "متى تم حصاد هذا العسل؟"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "answer": {
+                      "type": "string",
+                      "maxLength": 1500
+                    }
+                  },
+                  "required": [
+                    "answer"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "answer": "حُصد هذا العسل في ١ سبتمبر ٢٠٢٦ وعُبّئ في ١٤ سبتمبر ٢٠٢٦."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/passports/reviews": {
       "post": {
         "operationId": "recordReview",

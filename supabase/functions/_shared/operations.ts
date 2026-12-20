@@ -131,6 +131,18 @@ export const operations = {
     requestExample: { code: example.code, scan_id: example.scan_id },
     responseExample: { status: "previously_scanned", scans: { count: 3, first_on: "2026-12-01" } },
   },
+  ask: {
+    id: "askPassport",
+    method: "POST",
+    path: "/passports/ask",
+    access: "browser",
+    summary:
+      "Ask a short question about a jar in Arabic. An AI model answers only from the passport's published fields (producer, batch, dates, scan and review counts) and says so when the passport does not hold the answer. Returns 503 assistant_unavailable until the operator configures a model key.",
+    body: c.askInput,
+    response: c.askResult,
+    requestExample: { code: example.code, question: "متى تم حصاد هذا العسل؟" },
+    responseExample: { answer: "حُصد هذا العسل في ١ سبتمبر ٢٠٢٦ وعُبّئ في ١٤ سبتمبر ٢٠٢٦." },
+  },
   review: {
     id: "recordReview",
     method: "POST",

@@ -2,7 +2,7 @@ import { z, type ZodType } from 'zod';
 import {
   attachment, batch, batchInput, codes, issuanceInput, publishInput, uploadedAttachment,
   assignment, errorEnvelope, experiments, experimentMetrics, exposureResult, passport,
-  reviewResult, sampleResult, scanMetrics, scanResult, staffProducer, trustMetrics, trustResult,
+  askResult, reviewResult, sampleResult, scanMetrics, scanResult, staffProducer, trustMetrics, trustResult,
   beekeeperProfile, beekeeperInput, beekeeperSelection, selectBeekeeperInput, uploadedPortrait, signedPortrait, publicBeekeeper,
 } from '@contract';
 import type { EvidenceKind, EvidenceMime } from '@contract';
@@ -69,6 +69,9 @@ export const api = {
   lookup: (code: string, signal?: AbortSignal) => request('/passports/lookup', passport, { body: { code }, signal }),
   recordScan: (code: string, id: string) => request('/passports/scans', scanResult, {
     body: { code, scan_id: id },
+  }),
+  ask: (code: string, question: string, signal?: AbortSignal) => request('/passports/ask', askResult, {
+    body: { code, question }, signal: signal ?? AbortSignal.timeout(25_000),
   }),
   recordReview: (body: input<typeof reviewInput>) => request('/passports/reviews', reviewResult, { body }),
 };
@@ -145,6 +148,7 @@ export function errorCopy(error: unknown, fallback: string): string {
       ? `كثرت المحاولات. أعد المحاولة بعد ${new Intl.NumberFormat('ar-QA').format(error.retryAfter)} ثانية.`
       : 'كثرت المحاولات. أعد المحاولة بعد قليل.';
     if (error.status === 401) return 'انتهت جلسة الفريق. سجّل الدخول مرة أخرى.';
+    if (error.code === 'assistant_unavailable') return 'المساعد غير متاح الآن. جرّب بعد قليل.';
     if (error.status === 403) return 'لا تتوفر لهذا الحساب صلاحية الوصول.';
   }
   return fallback;

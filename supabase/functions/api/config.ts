@@ -7,6 +7,8 @@ export interface Config {
   visitorSecret: Uint8Array;
   /** Shared with the first-party proxy. Without it, per-client limits are disabled. */
   proxySecret?: Uint8Array;
+  /** OpenAI-compatible chat endpoint for the passport assistant. Absent means the assistant is off. */
+  assistant?: { apiKey: string; baseUrl: string; model: string };
 }
 
 type Env = (name: string) => string | undefined;
@@ -47,7 +49,13 @@ export function readConfig(env: Env): Config {
   if (!proxy) {
     console.error(JSON.stringify({ event: "proxy_secret_missing", status: 0, operation: "config" }));
   }
+  const assistantKey = env("HONEY_AI_API_KEY");
   return {
+    assistant: assistantKey ? {
+      apiKey: assistantKey,
+      baseUrl: (env("HONEY_AI_BASE_URL") ?? "https://generativelanguage.googleapis.com/v1beta/openai").replace(/\/+$/, ""),
+      model: env("HONEY_AI_MODEL") ?? "gemini-2.0-flash",
+    } : undefined,
     proxySecret: proxy ? hexBytes(proxy) : undefined,
     supabaseUrl: new URL(supabaseUrl).origin,
     publishableKey: key(env, "SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEYS"),

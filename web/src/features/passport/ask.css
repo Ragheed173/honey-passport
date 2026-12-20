@@ -1,0 +1,6 @@
+.ask form { display: grid; gap: .7rem; margin-block-start: .7rem; }
+.ask-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-block-start: .6rem; }
+.ask-chips .button { min-height: 2.5rem; padding: .22rem .8rem; font-size: .875rem; border-color: var(--line); }
+.ask-answer { margin-block-start: .8rem; }
+.ask-answer:not(:empty) { padding: .8rem 1rem; border-radius: var(--radius-control); background: var(--sand); }
+.ask-error { color: var(--red-ink); }

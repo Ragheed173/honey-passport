@@ -403,3 +403,102 @@ Deno.test("reviews need the visitor cookie, a scan ID, 1-5 stars and distinct kn
   assert.match(String(stored.body.p_visitor_id), /^[0-9a-f-]{36}$/);
   assert.equal((await app(reviewRequest({ ...valid, rating: 2 }, cookie))).status, 409);
 });
+
+const askPassport = {
+  status: "registered",
+  producer: { name_ar: "نبع الصفا", name_en: "Naba" },
+  batch: {
+    number: "DEMO-001",
+    product_name_ar: "عسل السدر",
+    origin_ar: "فلسطين",
+    harvested_on: "2026-09-01",
+    packed_on: "2026-09-14",
+    notes_ar: null,
+  },
+  scans: { count: 2, first_on: "2026-12-01" },
+  reviews: { count: 3, average: 4.5, tags: [] },
+  attachments: [{ kind: "photo", content_type: "image/png", object_path: "secret/internal/path.png" }],
+};
+
+function askRequest(question: string) {
+  return new Request(config.publicWebOrigin + "/api/v1/passports/ask", {
+    method: "POST",
+    body: JSON.stringify({ code: "de".repeat(24), question }),
+    headers: { "Content-Type": "application/json", Origin: config.publicWebOrigin },
+  });
+}
+
+Deno.test("passport assistant is off without a key and never calls a model", async () => {
+  let modelCalls = 0;
+  const app = createApp(config, (input) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("honey_get_passport")) return Promise.resolve(Response.json(askPassport));
+    if (url.includes("chat/completions")) modelCalls += 1;
+    return Promise.resolve(Response.json(0));
+  });
+  const response = await app(askRequest("متى تم الحصاد؟"));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, "assistant_unavailable");
+  assert.equal(modelCalls, 0);
+});
+
+Deno.test("passport assistant sends only whitelisted passport facts and returns the answer", async () => {
+  let sent = "";
+  const app = createApp(
+    {
+      ...config,
+      assistant: { apiKey: "model-key", baseUrl: "https://model.example/v1", model: "test-model" },
+    },
+    async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes("honey_get_passport")) return Response.json(askPassport);
+      if (url === "https://model.example/v1/chat/completions") {
+        sent = String(init?.body);
+        assert.equal(new Headers(init?.headers).get("authorization"), "Bearer model-key");
+        return Response.json({ choices: [{ message: { content: " حُصد في ١ سبتمبر. " } }] });
+      }
+      return Response.json(0);
+    },
+  );
+  const response = await app(askRequest("متى تم الحصاد؟"));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { answer: "حُصد في ١ سبتمبر." });
+  assert.match(sent, /DEMO-001/);
+  assert.doesNotMatch(sent, /secret\/internal/);
+  assert.doesNotMatch(sent, /attachments/);
+  assert.ok(JSON.parse(sent).messages.at(-1).content === "متى تم الحصاد؟");
+});
+
+Deno.test("passport assistant hides model failures behind one stable error", async () => {
+  const app = createApp(
+    { ...config, assistant: { apiKey: "k", baseUrl: "https://model.example/v1", model: "m" } },
+    async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes("honey_get_passport")) return Response.json(askPassport);
+      if (url.includes("chat/completions")) return new Response("quota exceeded: key k", { status: 429 });
+      return Response.json(0);
+    },
+  );
+  const response = await app(askRequest("ما المنشأ؟"));
+  assert.equal(response.status, 503);
+  const body = JSON.stringify(await response.json());
+  assert.match(body, /assistant_unavailable/);
+  assert.doesNotMatch(body, /quota|key k/);
+});
+
+Deno.test("passport assistant refuses unknown codes without calling a model", async () => {
+  let modelCalls = 0;
+  const app = createApp(
+    { ...config, assistant: { apiKey: "k", baseUrl: "https://model.example/v1", model: "m" } },
+    async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes("honey_get_passport")) return Response.json({ status: "unknown" });
+      if (url.includes("chat/completions")) modelCalls += 1;
+      return Response.json(0);
+    },
+  );
+  const response = await app(askRequest("ما المنشأ؟"));
+  assert.equal(response.status, 200);
+  assert.match((await response.json()).answer, /لا يوجد جواز/);
+  assert.equal(modelCalls, 0);
+});

@@ -19,6 +19,7 @@ import type { Supabase } from "./supabase.ts";
 import type { createClients } from "./clients.ts";
 import type { createVisitors } from "./visitors.ts";
 import { beekeeperUseCases } from "./beekeeper-use-cases.ts";
+import type { createAssistant } from "./assistant.ts";
 
 type Status = z.infer<typeof scanStatus>;
 type Projection = { status: "unknown" } | {
@@ -32,12 +33,13 @@ type Projection = { status: "unknown" } | {
 
 // Per-minute budgets for one network client. Mobile carriers put many people behind one
 // address, so these are generous for people and still far below the global budgets.
-const clientBudget = { lookup: 120, scan: 60, assignment: 60, exposure: 60, trust: 60, sample: 20, review: 20 };
+const clientBudget = { lookup: 120, scan: 60, assignment: 60, exposure: 60, trust: 60, sample: 20, review: 20, ask: 10 };
 
 export function publicUseCases(
   db: Supabase,
   visitors: ReturnType<typeof createVisitors>,
   clients: ReturnType<typeof createClients>,
+  assistant: ReturnType<typeof createAssistant>,
 ) {
   async function limit(
     request: Request,
@@ -101,6 +103,32 @@ export function publicUseCases(
       });
       const beekeeper = await beekeeperUseCases(db).publicCard(code.data);
       return { ...result, attachments, ...(beekeeper ? { beekeeper } : {}) };
+    },
+    async ask(request: Request, raw: string, question: string) {
+      const code = normalizedCode(raw);
+      // Model calls cost money: a tight per-client budget, a per-jar budget and a low global one.
+      await limit(
+        request,
+        "ask",
+        300,
+        ...(code.success ? [{ tag: "code", value: code.data, max: 30 }] : []),
+      );
+      if (!code.success) return { answer: "لا يوجد جواز منشور لهذا الرمز، فلا أستطيع الإجابة." };
+      const result = await db.publicRpc<Projection>("honey_get_passport", { p_code: code.data });
+      if (result.status === "unknown") {
+        return { answer: "لا يوجد جواز منشور لهذا الرمز، فلا أستطيع الإجابة." };
+      }
+      return {
+        answer: await assistant.answer(
+          {
+            producer: result.producer,
+            batch: result.batch,
+            scans: result.scans,
+            reviews: { count: result.reviews.count, average: result.reviews.average },
+          },
+          question,
+        ),
+      };
     },
     async scan(request: Request, raw: string, scanId: string) {
       const visitor = await visitors.getOrCreate(request);

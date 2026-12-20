@@ -103,3 +103,9 @@ where window_end < extract(epoch from now() - interval '1 day');
 ```
 
 Run `npm run api:check` and `npm run api:spec:check` after contract changes. The HTTP integration test uses real local Auth users, database fixtures and Storage objects and removes its fixture data after execution.
+
+## Passport assistant
+
+`POST /passports/ask` takes `{ code, question }` (question 2-300 characters) and returns `{ answer }`. It needs the website origin like scans and reviews do, and is throttled per client (10 a minute), per jar (30 a minute) and globally (300 a minute), because every call costs a model request.
+
+The model receives only the published batch fields, the scan and review counts, and the question. It never receives attachments, storage paths, contact details or internal IDs. Unknown codes are answered without calling the model. Set `HONEY_AI_API_KEY` (and optionally `HONEY_AI_BASE_URL` and `HONEY_AI_MODEL`) in `supabase/functions/.env`; any OpenAI-compatible chat endpoint works, and the default is Google's free Gemini tier. Without a key, or when the model fails, the API returns 503 `assistant_unavailable` and hides the provider's error.
