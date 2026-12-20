@@ -152,6 +152,7 @@ function StaffDashboard({ token }: { token: string }) {
       <div><h1 className="display" id="dashboard-title">لوحة التحكم</h1>
         <p className="subtle">نتائج الرسائل التسويقية ونشاط جواز العسل</p></div>
       <div className="dashboard-actions">
+        <Link className="button secondary" to="/radar">رادار التحقق الحي</Link>
         <Link className="button secondary" to="/producer">بوابة المنتج</Link>
         <button className="button secondary" type="button" disabled={leaving} onClick={async () => {
         setLeaving(true);

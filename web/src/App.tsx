@@ -9,6 +9,7 @@ const StaffRoutes = lazy(() => import('./features/staff/StaffRoutes'));
 const LoginPage = lazy(() => import('./features/staff/LoginPage'));
 const DashboardPage = lazy(() => import('./features/staff/DashboardPage'));
 const ProducerPage = lazy(() => import('./features/producer/ProducerPage'));
+const RadarPage = lazy(() => import('./features/radar/RadarPage'));
 
 function NotFound() {
   return <section className="narrow inner-page">
@@ -22,7 +23,7 @@ export default function App() {
   const { pathname, hash, key } = useLocation();
   const main = useRef<HTMLElement>(null);
   const firstRoute = useRef(true);
-  const staff = pathname === '/dashboard' || pathname === '/login' || pathname === '/producer';
+  const staff = pathname === '/dashboard' || pathname === '/login' || pathname === '/producer' || pathname === '/radar';
   const passport = pathname.startsWith('/p/');
 
   useLayoutEffect(() => {
@@ -39,7 +40,7 @@ export default function App() {
 
   useEffect(() => {
     const title = pathname === '/login' ? 'تسجيل الدخول' : pathname === '/dashboard' ? 'لوحة التحكم' :
-      pathname === '/producer' ? 'بوابة المنتج' : 'جواز العسل';
+      pathname === '/producer' ? 'بوابة المنتج' : pathname === '/radar' ? 'رادار التحقق' : 'جواز العسل';
     document.title = `${title} | نبع الصفا`;
   }, [pathname]);
 
@@ -66,6 +67,7 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/producer" element={<ProducerPage />} />
+            <Route path="/radar" element={<RadarPage />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
