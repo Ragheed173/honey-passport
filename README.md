@@ -74,6 +74,7 @@ Remove-Item Env:HONEY_TEST_DATABASE_URL, Env:HONEY_TEST_API, Env:HONEY_TEST_ANON
 | [docs/release-checklist.md](docs/release-checklist.md) | Ordered steps to deploy and verify this release |
 | [docs/reading-results.md](docs/reading-results.md) | How to read the trust and conversion results, in Arabic |
 | [docs/demo-script.md](docs/demo-script.md) | Five-minute judging demo: live radar, copied-label alert, passport journey |
+| [docs/demo-technical.md](docs/demo-technical.md) | Technical appendix for the judging demo: hosting, demo data, cards, limits |
 | [docs/backend-interface.md](docs/backend-interface.md) | RPC signatures, privileges, responses, and integration flows |
 
 ## Add a local staff user
