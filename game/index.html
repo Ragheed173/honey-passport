@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نحلة نبع الصفا</title>
+<meta name="claude:search" content="Playable Arabic arcade prototype for a honey brand's event booth. A bee moves left and right to catch falling golden honey drops and avoid dull fake syrup drops in 45 seconds, then shows a score tier and a reward message. Also called a catch game, honey bee game or booth mini game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one portrait play field centred on a deep-brown backdrop; HUD above, overlays inside the field. */
+:root {
+  --brown: #2b1810;
+  --brown-2: #40271b;
+  --amber: #f2b34a;
+  --amber-deep: #c9761a;
+  --cream: #fff4dc;
+  --fake: #8d9a6b;
+  --danger: #e0533f;
+  --display: "Lalezar", "Noto Naskh Arabic", Tahoma, sans-serif;
+  --body: "Tajawal", "Noto Sans Arabic", Tahoma, Arial, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--brown); color: var(--cream); font-family: var(--body); display: grid; place-items: center; padding: 16px; }
+.app { width: min(100%, 440px); display: grid; gap: 12px; }
+header { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+h1 { margin: 0; font: 400 clamp(2rem, 8vw, 2.6rem)/1.1 var(--display); color: var(--amber); text-wrap: balance; }
+.tag { margin: 0; font-size: .8rem; color: #d9c39a; }
+.hud { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat { background: var(--brown-2); border-radius: 14px; padding: 8px 14px; }
+.stat span { display: block; font-size: .78rem; color: #d9c39a; }
+.stat b { font: 400 1.9rem/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.bar { height: 8px; border-radius: 8px; background: var(--brown-2); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 100%; background: var(--amber); transform-origin: right; transform: scaleX(1); }
+.stage { position: relative; aspect-ratio: 3 / 4; max-height: 68vh; width: 100%; border-radius: 20px; overflow: hidden; background: linear-gradient(#1c0f09, #3a2113); touch-action: none; box-shadow: 0 18px 40px #0008; }
+#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.overlay { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: #1c0f09e6; }
+.overlay[hidden] { display: none; }
+.overlay h2 { margin: 0; font: 400 clamp(1.8rem, 7vw, 2.3rem)/1.15 var(--display); color: var(--amber); text-wrap: balance; }
+.overlay p { margin: 0; line-height: 1.7; max-width: 30ch; }
+.legend { display: flex; gap: 22px; justify-content: center; font-size: .92rem; }
+.legend div { display: grid; justify-items: center; gap: 6px; }
+button { font: 700 1.1rem var(--body); color: var(--brown); background: var(--amber); border: 0; border-radius: 14px; padding: 12px 34px; min-height: 48px; cursor: pointer; }
+button:hover { background: #ffc666; }
+button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+.score-big { font: 400 4rem/1 var(--display); color: var(--cream); font-variant-numeric: tabular-nums; }
+.reward { background: var(--amber); color: var(--brown); padding: 12px 18px; border-radius: 14px; font-weight: 700; line-height: 1.6; }
+.best { color: #d9c39a; font-size: .9rem; }
+.hint { font-size: .8rem; color: #d9c39a; text-align: center; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>نحلة نبع الصفا</h1>
+    <p class="tag">نموذج أولي · لعبة الطاولة</p>
+  </header>
+  <div class="hud" aria-live="polite">
+    <div class="stat"><span>النقاط</span><b id="score">٠</b></div>
+    <div class="stat"><span>الوقت</span><b id="time">٤٥</b></div>
+  </div>
+  <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+  <div class="stage" id="stage">
+    <canvas id="game" aria-label="ساحة اللعب: حرّك النحلة لالتقاط قطرات العسل"></canvas>
+    <section class="overlay" id="intro">
+      <h2>اجمع العسل الأصلي</h2>
+      <div class="legend" aria-hidden="true">
+        <div><canvas id="legReal" width="56" height="64"></canvas><span>أصلي: +١٠</span></div>
+        <div><canvas id="legGold" width="56" height="64"></canvas><span>نادر: +٣٠</span></div>
+        <div><canvas id="legFake" width="56" height="64"></canvas><span>مغشوش: −٢٠</span></div>
+      </div>
+      <p>حرّك إصبعك أو الفأرة لتحريك النحلة، وتجنّب القطرات الباهتة. لديك ٤٥ ثانية.</p>
+      <button id="start" type="button">ابدأ اللعب</button>
+    </section>
+    <section class="overlay" id="outro" hidden>
+      <h2 id="tier">نحلة ماهرة</h2>
+      <div class="score-big" id="final">٠</div>
+      <div class="reward" id="reward" hidden>اعرض هذه الشاشة على الطاولة واستلم عيّنة عسل</div>
+      <p class="best" id="best"></p>
+      <button id="again" type="button">لاعب جديد</button>
+    </section>
+  </div>
+  <p class="hint">كل عبوة أصلية تحمل رمز QR يثبت أصلها: امسحه على الطاولة وجرّب بنفسك.</p>
+</main>
+<script>
+(function () {
+  var DURATION = 45;
+  var PRIZE_AT = 150;
+  var stage = document.getElementById('stage');
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var scoreEl = document.getElementById('score');
+  var timeEl = document.getElementById('time');
+  var barEl = document.getElementById('bar');
+  var intro = document.getElementById('intro');
+  var outro = document.getElementById('outro');
+  var W = 300, H = 400, dpr = 1;
+  var state = 'idle';
+  var score = 0, timeLeft = DURATION, spawnIn = 0, elapsed = 0, last = 0, shake = 0;
+  var drops = [], pops = [];
+  var bee = { x: 150, tx: 150, y: 0, flap: 0 };
+  var fmt = new Intl.NumberFormat('ar-EG');
+
+  function resize() {
+    var r = stage.getBoundingClientRect();
+    W = r.width; H = r.height; dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bee.y = H - 64;
+    bee.x = bee.tx = Math.min(Math.max(bee.x, 30), W - 30);
+  }
+  new ResizeObserver(resize).observe(stage);
+  resize();
+
+  function dropPath(c, x, y, s) {
+    c.beginPath();
+    c.moveTo(x, y - s * 1.25);
+    c.bezierCurveTo(x + s * .25, y - s * .55, x + s * .95, y - s * .05, x + s * .95, y + s * .45);
+    c.arc(x, y + s * .45, s * .95, 0, Math.PI, false);
+    c.bezierCurveTo(x - s * .95, y - s * .05, x - s * .25, y - s * .55, x, y - s * 1.25);
+    c.closePath();
+  }
+  function drawDrop(c, d, x, y, s) {
+    dropPath(c, x, y, s);
+    if (d === 'real' || d === 'gold') {
+      var g = c.createLinearGradient(x - s, y - s, x + s, y + s);
+      if (d === 'gold') { g.addColorStop(0, '#fff1a8'); g.addColorStop(.5, '#ffc93c'); g.addColorStop(1, '#e08a12'); }
+      else { g.addColorStop(0, '#ffd77a'); g.addColorStop(.6, '#f2a52b'); g.addColorStop(1, '#c9761a'); }
+      c.fillStyle = g; c.fill();
+      c.fillStyle = '#ffffff8c'; c.beginPath(); c.ellipse(x - s * .35, y + s * .1, s * .14, s * .3, .4, 0, 7); c.fill();
+      if (d === 'gold') {
+        c.fillStyle = '#fff'; c.beginPath();
+        for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4, rr = i % 2 ? s * .12 : s * .3; c.lineTo(x + Math.cos(a) * rr, y + s * .35 + Math.sin(a) * rr); }
+        c.closePath(); c.fill();
+      }
+    } else {
+      c.fillStyle = '#8d9a6b'; c.fill();
+      c.strokeStyle = '#5d6a45'; c.lineWidth = 2; c.stroke();
+      c.strokeStyle = '#c4cfa4'; c.lineWidth = 2; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x - s * .35, y + s * .1); c.lineTo(x + s * .1, y + s * .55); c.moveTo(x + s * .35, y + s * .05); c.lineTo(x - s * .05, y + s * .5); c.stroke();
+    }
+  }
+  function drawBee(c, x, y, flap) {
+    var wing = Math.sin(flap) * .35;
+    c.save(); c.translate(x, y);
+    c.fillStyle = '#e9f6ffb0';
+    c.beginPath(); c.ellipse(-13, -18, 10, 18, -.5 + wing, 0, 7); c.fill();
+    c.beginPath(); c.ellipse(13, -18, 10, 18, .5 - wing, 0, 7); c.fill();
+    c.fillStyle = '#ffc93c'; c.beginPath(); c.ellipse(0, 0, 24, 19, 0, 0, 7); c.fill();
+    c.save(); c.clip(); c.fillStyle = '#2b1810';
+    c.fillRect(-12, -22, 7, 44); c.fillRect(2, -22, 7, 44); c.restore();
+    c.fillStyle = '#2b1810'; c.beginPath(); c.arc(0, -17, 9, 0, 7); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(-3.5, -18, 2.6, 0, 7); c.arc(3.5, -18, 2.6, 0, 7); c.fill();
+    c.restore();
+  }
+  ['legReal', 'legGold', 'legFake'].forEach(function (id, i) {
+    var c = document.getElementById(id).getContext('2d');
+    drawDrop(c, ['real', 'gold', 'fake'][i], 28, 34, 17);
+  });
+
+  function setBar() { barEl.style.transform = 'scaleX(' + Math.max(0, timeLeft / DURATION) + ')'; }
+  function reset() { score = 0; timeLeft = DURATION; spawnIn = .3; elapsed = 0; drops = []; pops = []; shake = 0; scoreEl.textContent = fmt.format(0); timeEl.textContent = fmt.format(DURATION); setBar(); }
+  function start() {
+    reset(); intro.hidden = true; outro.hidden = true; state = 'play'; last = performance.now();
+    requestAnimationFrame(loop);
+  }
+  function tierFor(s) { return s >= 300 ? 'ملكة الخلية' : s >= 200 ? 'نحلة خبيرة' : s >= 100 ? 'نحلة ماهرة' : 'نحلة متدرّبة'; }
+  function finish() {
+    state = 'over';
+    var best = 0;
+    try { best = Number(localStorage.getItem('honeyBeeBest')) || 0; if (score > best) { best = score; localStorage.setItem('honeyBeeBest', String(best)); } } catch (e) { best = Math.max(best, score); }
+    document.getElementById('tier').textContent = tierFor(score);
+    document.getElementById('final').textContent = fmt.format(score);
+    document.getElementById('reward').hidden = score < PRIZE_AT;
+    document.getElementById('best').textContent = 'أعلى نتيجة على هذا الجهاز: ' + fmt.format(best);
+    outro.hidden = false;
+    document.getElementById('again').focus();
+  }
+
+  function spawn() {
+    var p = Math.random();
+    var type = p < .08 ? 'gold' : p < .72 ? 'real' : 'fake';
+    var level = Math.min(elapsed / DURATION, 1);
+    drops.push({ type: type, x: 28 + Math.random() * (W - 56), y: -24, v: 130 + level * 170 + Math.random() * 40, s: 13 });
+  }
+  function pop(text, x, y, color) { pops.push({ text: text, x: x, y: y, life: .8, color: color }); }
+
+  function loop(now) {
+    if (state !== 'play') return;
+    var dt = Math.min((now - last) / 1000, .05); last = now;
+    elapsed += dt; timeLeft -= dt; spawnIn -= dt;
+    if (spawnIn <= 0) { spawn(); spawnIn = .9 - Math.min(elapsed / DURATION, 1) * .45 + Math.random() * .12; }
+    bee.x += (bee.tx - bee.x) * Math.min(1, dt * 14); bee.flap += dt * 40;
+    for (var i = drops.length - 1; i >= 0; i--) {
+      var d = drops[i]; d.y += d.v * dt;
+      var dx = d.x - bee.x, dy = (d.y + 6) - bee.y;
+      if (dx * dx + dy * dy < 34 * 34) {
+        if (d.type === 'fake') { score = Math.max(0, score - 20); shake = .25; pop('−٢٠', d.x, bee.y - 30, '#ff8b78'); }
+        else { var gain = d.type === 'gold' ? 30 : 10; score += gain; pop('+' + fmt.format(gain), d.x, bee.y - 30, d.type === 'gold' ? '#fff1a8' : '#ffd77a'); }
+        scoreEl.textContent = fmt.format(score); drops.splice(i, 1);
+      } else if (d.y > H + 30) drops.splice(i, 1);
+    }
+    for (var j = pops.length - 1; j >= 0; j--) { pops[j].life -= dt; pops[j].y -= 40 * dt; if (pops[j].life <= 0) pops.splice(j, 1); }
+    shake = Math.max(0, shake - dt);
+    timeEl.textContent = fmt.format(Math.max(0, Math.ceil(timeLeft))); setBar();
+    render();
+    if (timeLeft <= 0) { finish(); return; }
+    requestAnimationFrame(loop);
+  }
+  function render() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - .5) * 8, (Math.random() - .5) * 8);
+    // honeycomb hint on the backdrop
+    ctx.strokeStyle = '#ffffff10'; ctx.lineWidth = 1;
+    for (var r = 0; r < 9; r++) for (var q = 0; q < 6; q++) {
+      var hx = q * 62 + (r % 2 ? 31 : 0), hy = r * 54;
+      ctx.beginPath(); for (var k = 0; k < 6; k++) { var a = Math.PI / 3 * k + Math.PI / 6; ctx.lineTo(hx + Math.cos(a) * 31, hy + Math.sin(a) * 31); } ctx.closePath(); ctx.stroke();
+    }
+    drops.forEach(function (d) { drawDrop(ctx, d.type, d.x, d.y, d.s); });
+    drawBee(ctx, bee.x, bee.y, bee.flap);
+    ctx.font = '700 22px Tajawal, Tahoma, sans-serif'; ctx.textAlign = 'center';
+    pops.forEach(function (p) { ctx.globalAlpha = Math.max(0, p.life / .8); ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y); });
+    ctx.globalAlpha = 1; ctx.restore();
+    if (shake > 0) { ctx.fillStyle = 'rgba(224,83,63,' + (shake * .6) + ')'; ctx.fillRect(0, 0, W, H); }
+  }
+
+  function moveTo(clientX) { var r = stage.getBoundingClientRect(); bee.tx = Math.min(Math.max(clientX - r.left, 26), W - 26); }
+  stage.addEventListener('pointermove', function (e) { moveTo(e.clientX); });
+  stage.addEventListener('pointerdown', function (e) { moveTo(e.clientX); });
+  window.addEventListener('keydown', function (e) {
+    if (state !== 'play') return;
+    if (e.key === 'ArrowLeft') { bee.tx = Math.max(26, bee.tx - 60); e.preventDefault(); }
+    if (e.key === 'ArrowRight') { bee.tx = Math.min(W - 26, bee.tx + 60); e.preventDefault(); }
+  });
+  document.getElementById('start').addEventListener('click', start);
+  document.getElementById('again').addEventListener('click', function () { outro.hidden = true; intro.hidden = false; state = 'idle'; reset(); render(); document.getElementById('start').focus(); });
+  reset(); render();
+  window.__game = { start: start, state: function () { return state; } };
+})();
+</script>
+</body>
+</html>
