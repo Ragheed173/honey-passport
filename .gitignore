@@ -6,3 +6,4 @@ node_modules/
 web/dist/
 supabase/.branches/
 supabase/.temp/
+demo-cards/
