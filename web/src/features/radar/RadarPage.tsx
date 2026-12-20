@@ -211,6 +211,8 @@ function LiveSource({ token }: { token: string }) {
   </>;
 }
 
+const demoOnly = import.meta.env.VITE_DEMO_ONLY === '1';
+
 export default function RadarPage() {
   const [params, setParams] = useSearchParams();
   const state = useStaffSession();
@@ -221,9 +223,11 @@ export default function RadarPage() {
       <div><h1 className="display" id="radar-title">رادار التحقق الحي</h1>
         <p className="subtle">كل مسح لرمز QR يظهر هنا لحظة حدوثه، وأي رمز يُمسح أكثر من مرة يُرصد فوراً.</p></div>
       <div className="dashboard-actions">
-        <button className="button secondary" type="button" aria-pressed={demo}
-          onClick={() => setParams(demo ? {} : { demo: '1' })}>{demo ? 'العودة للبيانات الحقيقية' : 'الوضع التجريبي'}</button>
-        <Link className="button secondary" to="/dashboard">لوحة التحكم</Link>
+        {demoOnly ? null : <>
+          <button className="button secondary" type="button" aria-pressed={demo}
+            onClick={() => setParams(demo ? {} : { demo: '1' })}>{demo ? 'العودة للبيانات الحقيقية' : 'الوضع التجريبي'}</button>
+          <Link className="button secondary" to="/dashboard">لوحة التحكم</Link>
+        </>}
       </div>
     </div>
     {demo ? <RadarScreen key="demo" source={{ mode: 'demo' }} />

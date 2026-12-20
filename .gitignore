@@ -7,3 +7,4 @@ web/dist/
 supabase/.branches/
 supabase/.temp/
 demo-cards/
+web/dist-demo/

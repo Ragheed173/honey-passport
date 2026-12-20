@@ -19,12 +19,18 @@ export default defineConfig(({ mode }) => {
   }
   const upstream = new URL(env.HONEY_EDGE_BASE_URL || 'http://127.0.0.1:54321/functions/v1/api/v1');
   const gatewayPath = upstream.pathname.replace(/\/$/, '');
+  const demo = mode === 'demo';
   return {
+    base: demo ? './' : '/',
+    ...(demo ? {
+      build: { outDir: 'dist-demo', rollupOptions: { input: path('demo.html') } },
+      define: { 'import.meta.env.VITE_DEMO_ONLY': '"1"' },
+    } : {}),
     plugins: [react(), {
       name: 'direct-file-help',
       transformIndexHtml: {
         order: 'pre',
-        handler: (html) => ({
+        handler: (html, context) => context.filename.endsWith('demo.html') ? html : ({
           html: html.replace(/<!-- direct-file-help:start -->[\s\S]*?<!-- direct-file-help:end -->/, ''),
           tags: [{ tag: 'script', attrs: { type: 'module', src: '/src/main.tsx' }, injectTo: 'body' }],
         }),
