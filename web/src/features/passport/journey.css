@@ -1,0 +1,9 @@
+.journey ol { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: 0; }
+.journey li { position: relative; display: grid; grid-template-columns: 1.4rem 1fr; gap: .8rem; padding-block-end: 1.1rem; }
+.journey li:last-child { padding-block-end: 0; }
+.journey li:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: calc(.7rem - 1px); top: 1.3rem; bottom: 0; width: 2px; background: var(--line); }
+.journey li.done:not(:last-child)::before { background: var(--amber); }
+.journey-dot { width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); margin-block-start: .15rem; }
+.journey li.done .journey-dot { background: var(--amber); border-color: var(--amber-ink); }
+.journey li[aria-current="step"] .journey-dot { border-color: var(--amber-ink); box-shadow: 0 0 0 .22rem #e4ae5540; }
+.journey h3 { font-size: 1.02rem; }

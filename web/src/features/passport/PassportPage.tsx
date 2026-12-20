@@ -11,6 +11,7 @@ import { scanVerdict, type ScanSummary } from './scan-verdict';
 import { ReviewForm, ReviewSummaryCard, type ReviewSummary } from './Reviews';
 import { BeekeeperCard } from '../../components/BeekeeperCard';
 import { DohaOffer } from '../../components/DohaOffer';
+import { Journey } from './Journey';
 
 const statusCopy = {
   registered: ['check', 'الرمز مسجّل', 'يرتبط رمز العبوة بالدفعة المعروضة أدناه.'],
@@ -171,6 +172,7 @@ function PassportView({ code }: { code: string }) {
               </button>}
           </div>
         </article>
+        <Journey harvestedOn={initial.batch.harvested_on} packedOn={initial.batch.packed_on} scans={scans} />
         <ReviewSummaryCard reviews={reviews ?? initial.reviews} />
         {initial.beekeeper && <BeekeeperCard card={initial.beekeeper} refresh={retry} />}
       </div>

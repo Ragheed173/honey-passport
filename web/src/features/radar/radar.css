@@ -1,0 +1,47 @@
+.radar-page { --radar-first: #2f7a4f; --radar-repeat: #c0392b; }
+.radar-page:fullscreen { background: var(--paper); overflow: auto; padding: 1.5rem 2rem; width: 100%; }
+.radar-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-end: .9rem; }
+.radar-toolbar .button { min-height: 2.75rem; padding: .28rem .9rem; border-color: var(--line); }
+.radar-toolbar .button[aria-pressed="true"] { background: var(--sand); border-color: #97795e; }
+.live-pill { background: var(--green-bg); color: var(--green-ink); }
+.live-pill i { width: .55rem; height: .55rem; border-radius: 50%; background: var(--radar-first); animation: radar-live 1.6s ease-in-out infinite; }
+.radar-alert { transition: background 250ms var(--ease-out), color 250ms var(--ease-out); }
+.radar-alert.alarm { animation: radar-alarm 900ms ease-in-out 3; }
+.radar-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: .85rem; align-items: start; }
+.radar-stage { position: sticky; top: 1rem; display: grid; gap: .8rem; justify-items: center; }
+.radar-dial { width: min(100%, 34rem, 62vh); height: auto; aspect-ratio: 1; }
+.dial-face { stroke: var(--line); stroke-width: 1; }
+.dial-ring { fill: none; stroke: var(--line); stroke-width: .6; }
+.dial-axis { stroke: var(--line); stroke-width: .5; }
+.dial-core { fill: var(--amber-ink); }
+.dial-sweep { transform-origin: 0 0; animation: radar-spin 5s linear infinite; }
+.blip.first .blip-dot { fill: var(--radar-first); }
+.blip.repeat .blip-dot { fill: var(--radar-repeat); }
+.blip .blip-pulse { fill: none; stroke-width: 1.2; transform-box: fill-box; transform-origin: center; animation: radar-ping 1.8s ease-out infinite; }
+.blip.first .blip-pulse { stroke: var(--radar-first); }
+.blip.repeat .blip-pulse { stroke: var(--radar-repeat); }
+.radar-legend { display: flex; gap: 1.2rem; color: var(--muted); }
+.radar-legend span { display: inline-flex; align-items: center; gap: .4rem; }
+.radar-legend .swatch { width: .8rem; height: .8rem; border-radius: 50%; display: inline-block; }
+.radar-legend .swatch.first { background: var(--radar-first); }
+.radar-legend .swatch.repeat { background: var(--radar-repeat); }
+.radar-side { display: grid; gap: .85rem; }
+.radar-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: 0; }
+.radar-tiles dt { color: var(--muted); font-size: .91rem; display: flex; align-items: center; gap: .46rem; }
+.radar-tiles dt svg { color: var(--amber-ink); }
+.radar-tiles dd { margin: 0; font-size: clamp(1.65rem, 3.25vw, 2.65rem); font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.45; }
+.radar-feed ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.radar-feed li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .6rem; padding: .55rem .75rem; border-radius: var(--radius-control); animation: radar-enter 320ms var(--ease-out); }
+.radar-feed li.first { background: var(--green-bg); color: var(--green-ink); }
+.radar-feed li.repeat { background: var(--red-bg); color: var(--red-ink); }
+.radar-feed li .icon { width: 1.3rem; height: 1.3rem; }
+.producer-pick { margin-block-end: .8rem; max-width: 22rem; }
+@keyframes radar-spin { to { transform: rotate(360deg); } }
+@keyframes radar-ping { from { transform: scale(1); opacity: .9; } to { transform: scale(3.4); opacity: 0; } }
+@keyframes radar-live { 50% { opacity: .35; } }
+@keyframes radar-alarm { 50% { transform: scale(1.012); box-shadow: 0 0 0 .4rem #c0392b33; } }
+@keyframes radar-enter { from { opacity: 0; transform: translateY(-.4rem); } }
+@media (max-width: 62rem) { .radar-layout { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  .dial-sweep, .blip .blip-pulse, .live-pill i, .radar-alert.alarm, .radar-feed li { animation: none; }
+}
