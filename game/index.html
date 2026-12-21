@@ -62,6 +62,23 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
 .mute { min-height: 36px; padding: 4px 14px; font-size: .85rem; background: transparent; color: var(--cream); border: 1px solid #ffffff55; }
 .mute[aria-pressed="true"] { background: var(--brown-2); color: #d9c39a; }
 .ghost { background: transparent; color: var(--cream); border: 1px solid #ffffff55; }
+.overlay { overflow-y: auto; align-content: safe center; gap: 10px; padding: 18px 20px; }
+.live { font-size: .85rem; color: #d9c39a; min-height: 1.2em; }
+.live[hidden] { display: none; }
+input { font: 500 1rem var(--body); color: var(--cream); background: var(--brown-2); border: 1px solid #ffffff44; border-radius: 12px; padding: 10px 14px; min-height: 44px; width: min(100%, 15rem); text-align: center; }
+input:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
+input::placeholder { color: #d9c39a99; }
+.board { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; width: min(100%, 17rem); text-align: start; font-size: .92rem; }
+.board li { display: flex; justify-content: space-between; gap: 12px; background: var(--brown-2); border-radius: 10px; padding: 4px 12px; }
+.board li.me { background: var(--amber); color: var(--brown); font-weight: 700; }
+.board b { font-variant-numeric: tabular-nums; }
+.board[hidden] { display: none; }
+.wins { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; width: min(100%, 20rem); max-height: 7.5rem; overflow-y: auto; font-size: .88rem; }
+.wins li { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--brown-2); border-radius: 10px; padding: 3px 10px; }
+.wins button { min-height: 30px; padding: 2px 10px; font-size: .8rem; }
+.wins .done { color: #9fd49b; }
+.overlay.admin.locked > .row:not(#adminLogin), .overlay.admin.locked .wins { display: none; }
+.err { color: #ff8b78; font-size: .9rem; min-height: 1.2em; margin: 0; }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
 </style>
 </head>
@@ -69,7 +86,7 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
 <main class="app">
   <header>
     <h1>نحلة نبع الصفا</h1>
-    <div class="side"><p class="tag">نموذج أولي · لعبة الطاولة</p><button class="mute" id="mute" type="button" aria-pressed="false">الصوت: يعمل</button></div>
+    <div class="side"><p class="tag">لعبة الطاولة</p><button class="mute" id="mute" type="button" aria-pressed="false">الصوت: يعمل</button></div>
   </header>
   <div class="hud" aria-live="polite">
     <div class="stat"><span>النقاط</span><b id="score">٠</b></div>
@@ -82,12 +99,15 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
     <section class="overlay" id="intro">
       <h2>اجمع العسل الأصلي</h2>
       <div class="stock" id="stock"></div>
+      <div class="live" id="live" hidden></div>
       <div class="legend" aria-hidden="true">
         <div><canvas id="legReal" width="56" height="64"></canvas><span>أصلي: +١٠</span></div>
         <div><canvas id="legGold" width="56" height="64"></canvas><span>نادر: +٣٠</span></div>
         <div><canvas id="legFake" width="56" height="64"></canvas><span>مغشوش: −٣٠</span></div>
       </div>
       <p>القطرات المغشوشة تشبه الأصلية. اجمع الأصلية متتالية لتضاعف نقاطك، وأي قطرة مغشوشة تكسر السلسلة. ٤٥ ثانية فقط.</p>
+      <input id="nick" maxlength="14" placeholder="اسمك للوحة المتصدرين (اختياري)" autocomplete="off" aria-label="اسمك">
+      <p class="err" id="startErr" role="alert"></p>
       <button id="start" type="button">ابدأ اللعب</button>
     </section>
     <section class="overlay" id="outro" hidden>
@@ -95,13 +115,18 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
       <div class="score-big" id="final">٠</div>
       <div class="reward" id="reward" hidden></div>
       <p class="best" id="best"></p>
+      <ol class="board" id="board" hidden></ol>
+      <p class="err" id="finishErr" role="alert"></p>
       <button id="again" type="button">لاعب جديد</button>
     </section>
     <section class="overlay admin" id="admin" hidden>
       <h2>إعدادات الطاولة</h2>
+      <div class="row" id="adminLogin" hidden><input id="pin" type="password" inputmode="numeric" placeholder="الرمز السري" autocomplete="off" aria-label="الرمز السري"><button id="pinGo" type="button">دخول</button></div>
+      <p class="err" id="adminErr" role="alert"></p>
       <div class="row"><span>العيّنات المتبقية</span><button class="ghost" id="stockDown" type="button">−</button><b class="num" id="stockNum">١٠</b><button class="ghost" id="stockUp" type="button">+</button></div>
       <div class="row"><span>نقاط الفوز</span><button class="ghost" id="goalDown" type="button">−٥٠</button><b class="num" id="goalNum">٥٠٠</b><button class="ghost" id="goalUp" type="button">+٥٠</button></div>
       <div class="row"><button class="ghost" id="resetAll" type="button">إعادة الضبط (١٠ عيّنات)</button><button id="closeAdmin" type="button">إغلاق</button></div>
+      <ul class="wins" id="wins" hidden></ul>
       <p class="best" id="given"></p>
     </section>
   </div>
@@ -127,6 +152,7 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
   var drops = [], pops = [];
   var bee = { x: 150, tx: 150, y: 0, flap: 0 };
   var fmt = new Intl.NumberFormat('ar-EG');
+  var fmtCode = new Intl.NumberFormat('ar-EG', { useGrouping: false });
   var rand = Math.random;
 
   // Sound: tiny synthesized cues, no files. The context is created on the first Start tap.
@@ -170,10 +196,49 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
   });
   paintMute();
 
+  // Shared mode: when the page is served by game/server.mjs, stock, leaderboard and the
+  // win decision live on the server so every device sees the same numbers. Opened as a
+  // plain file (or if the server is unreachable) it falls back to this device only.
+  var online = false, session = null, shared = { stock: DEFAULT_STOCK, goal: DEFAULT_GOAL, live: 0, board: [] };
+  var adminPin = '';
+  function api(method, url, body) {
+    var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 8000);
+    return fetch(url, { method: method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal, cache: 'no-store' })
+      .then(function (r) { clearTimeout(timer); return r.json().then(function (j) { if (!r.ok) { var e = new Error(j.error || 'http'); e.status = r.status; throw e; } return j; }); })
+      .catch(function (e) { clearTimeout(timer); throw e; });
+  }
+  function applyShared(j) {
+    shared = { stock: j.stock, goal: j.goal, live: j.live == null ? shared.live : j.live, board: j.board || shared.board };
+    if (state !== 'play') { showStock(); showLive(); }
+  }
+  function refreshShared() {
+    if (state === 'play' || document.hidden) return Promise.resolve();
+    return api('GET', '/api/state').then(function (j) { online = true; applyShared(j); }).catch(function () {});
+  }
+  function showLive() {
+    var el = document.getElementById('live');
+    if (!online) { el.hidden = true; return; }
+    var top = shared.board[0];
+    el.hidden = false;
+    el.textContent = (shared.live > 0 ? 'يلعبون الآن: ' + fmt.format(shared.live) : 'الطاولة جاهزة') + (top ? ' · المتصدر: ' + top.nick + ' ' + fmt.format(top.score) : '');
+  }
+  function paintBoard(me) {
+    var ol = document.getElementById('board');
+    if (!online || !shared.board.length) { ol.hidden = true; return; }
+    ol.textContent = '';
+    shared.board.slice(0, 5).forEach(function (r, i) {
+      var li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b');
+      a.textContent = fmt.format(i + 1) + '. ' + r.nick; b.textContent = fmt.format(r.score);
+      if (me && me.score === r.score && me.nick === r.nick) li.className = 'me';
+      li.appendChild(a); li.appendChild(b); ol.appendChild(li);
+    });
+    ol.hidden = false;
+  }
+
   function store(key, fallback) { try { var v = localStorage.getItem(key); return v === null ? fallback : Number(v); } catch (e) { return fallback; } }
   function save(key, value) { try { localStorage.setItem(key, String(value)); } catch (e) {} }
-  function stock() { return store('honeyBeeStock', DEFAULT_STOCK); }
-  function goal() { return store('honeyBeeGoal', DEFAULT_GOAL); }
+  function stock() { return online ? shared.stock : store('honeyBeeStock', DEFAULT_STOCK); }
+  function goal() { return online ? shared.goal : store('honeyBeeGoal', DEFAULT_GOAL); }
 
   function resize() {
     var r = stage.getBoundingClientRect();
@@ -244,15 +309,63 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
     score = 0; streak = 0; timeLeft = DURATION; spawnIn = .3; elapsed = 0; drops = []; pops = []; shake = 0;
     scoreEl.textContent = fmt.format(0); timeEl.textContent = fmt.format(DURATION); setBar(); showCombo();
   }
-  function start() {
-    ensureAudio(); sfx.start();
+  function begin() {
+    sfx.start();
     reset(); intro.hidden = true; outro.hidden = true; state = 'play'; last = performance.now();
     requestAnimationFrame(loop);
+  }
+  var starting = false;
+  function start() {
+    ensureAudio();
+    if (!online) { begin(); return; }
+    if (starting) return;
+    starting = true;
+    var errEl = document.getElementById('startErr'); errEl.textContent = '';
+    api('POST', '/api/start', { nick: document.getElementById('nick').value }).then(function (j) {
+      session = { token: j.token, nick: document.getElementById('nick').value.trim() || 'لاعب' };
+      applyShared(j); starting = false; begin();
+    }).catch(function (e) {
+      starting = false;
+      errEl.textContent = e.status === 429 ? 'ازدحام قصير، حاول بعد لحظات.' : 'تعذّر الاتصال بالطاولة. تأكد من الإنترنت وحاول مرة أخرى.';
+    });
   }
   function tierFor(s, g) { var r = s / g; return r >= 1 ? 'ملكة الخلية' : r >= .66 ? 'نحلة خبيرة' : r >= .33 ? 'نحلة ماهرة' : 'نحلة متدرّبة'; }
 
   var rewardTimer = 0;
+  function showWin(token) {
+    var reward = document.getElementById('reward');
+    clearInterval(rewardTimer); sfx.win();
+    var tick = function () { var d = new Date(); reward.innerHTML = 'مبروك! استلم عيّنة العسل من الطاولة<br>رمز الفوز ' + fmtCode.format(Number(token)) + '<br><span class="clock">' + d.toLocaleTimeString('ar-EG') + '</span>'; };
+    tick(); rewardTimer = setInterval(tick, 1000); reward.hidden = false;
+  }
+  function finishOnline() {
+    state = 'over';
+    var errEl = document.getElementById('finishErr'), again = document.getElementById('again'), reward = document.getElementById('reward');
+    var mine = { nick: session.nick, score: score };
+    document.getElementById('tier').textContent = tierFor(score, goal());
+    document.getElementById('final').textContent = fmt.format(score);
+    reward.hidden = true; errEl.textContent = ''; document.getElementById('best').textContent = 'جارٍ تسجيل نتيجتك…';
+    document.getElementById('board').hidden = true; again.disabled = true; outro.hidden = false;
+    var tries = 0;
+    (function send() {
+      api('POST', '/api/finish', { token: session.token, score: score }).then(function (j) {
+        applyShared(j); paintBoard(mine); again.disabled = false; again.focus();
+        var note = document.getElementById('best');
+        if (j.won) { showWin(j.code); note.textContent = 'اللقب: ملكة الخلية'; }
+        else if (score >= j.goal) { sfx.win(); reward.hidden = false; reward.textContent = 'وصلت للقب ملكة الخلية، لكن عيّنات اليوم نفدت. شكراً لك!'; note.textContent = j.rank ? 'ترتيبك اليوم: ' + fmt.format(j.rank) : ''; }
+        else { sfx.over(); note.textContent = 'تحتاج ' + fmt.format(j.goal) + ' نقطة للفوز.' + (j.rank ? ' ترتيبك اليوم: ' + fmt.format(j.rank) : ''); }
+      }).catch(function (e) {
+        if (e.status === 404 || e.status === 400) { errEl.textContent = 'تعذّر تسجيل هذه الجولة. اطلب من المشرف على الطاولة.'; document.getElementById('best').textContent = ''; again.disabled = false; return; }
+        if (++tries < 4) { setTimeout(send, 1500 * tries); return; }
+        errEl.textContent = 'لم يصل الاتصال. أبقِ هذه الشاشة مفتوحة.'; document.getElementById('best').textContent = '';
+        var retry = document.createElement('button'); retry.textContent = 'أعد المحاولة'; retry.className = 'ghost';
+        retry.onclick = function () { retry.remove(); errEl.textContent = ''; tries = 0; send(); };
+        errEl.appendChild(document.createElement('br')); errEl.appendChild(retry);
+      });
+    })();
+  }
   function finish() {
+    if (online && session) { finishOnline(); return; }
     state = 'over';
     var g = goal(), best = store('honeyBeeBest', 0);
     if (score > best) { best = score; save('honeyBeeBest', best); }
@@ -264,9 +377,7 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
     if (score >= g && stock() > 0) {
       save('honeyBeeStock', stock() - 1);
       var log = store('honeyBeeGiven', 0) + 1; save('honeyBeeGiven', log);
-      var token = String(100 + Math.floor(rand() * 900)); sfx.win();
-      var tick = function () { var d = new Date(); reward.innerHTML = 'مبروك! استلم عيّنة العسل من الطاولة<br>رمز الفوز ' + fmt.format(Number(token)) + '<br><span class="clock">' + d.toLocaleTimeString('ar-EG') + '</span>'; };
-      tick(); rewardTimer = setInterval(tick, 1000); reward.hidden = false;
+      showWin(String(100 + Math.floor(rand() * 900)));
       note.textContent = 'اللقب: ملكة الخلية';
     } else if (score >= g) {
       sfx.win(); reward.hidden = false; reward.textContent = 'وصلت للقب ملكة الخلية، لكن عيّنات اليوم نفدت. شكراً لك!';
@@ -349,27 +460,76 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
   });
   document.getElementById('start').addEventListener('click', start);
   document.getElementById('again').addEventListener('click', function () {
-    clearInterval(rewardTimer); outro.hidden = true; intro.hidden = false; state = 'idle'; reset(); showStock(); render(); document.getElementById('start').focus();
+    clearInterval(rewardTimer); session = null; outro.hidden = true; intro.hidden = false; state = 'idle'; reset(); showStock(); showLive(); render(); document.getElementById('nick').value = ''; refreshShared(); document.getElementById('start').focus();
   });
 
-  // Table settings: tap the title five times quickly.
+  // Table settings: tap the title five times quickly. Shared mode asks for the staff PIN.
   var taps = [];
-  function refreshAdmin() {
+  function renderWins(list) {
+    var ul = document.getElementById('wins');
+    ul.textContent = '';
+    ul.hidden = !online || !list || !list.length;
+    (list || []).forEach(function (w) {
+      var li = document.createElement('li'), t = document.createElement('span');
+      t.textContent = fmtCode.format(Number(w.code)) + ' · ' + w.nick + ' · ' + fmt.format(w.score);
+      li.appendChild(t);
+      if (w.redeemed) { var d = document.createElement('span'); d.className = 'done'; d.textContent = 'تم التسليم'; li.appendChild(d); }
+      else { var b = document.createElement('button'); b.type = 'button'; b.textContent = 'سلّمت'; b.addEventListener('click', function () { adminCall('redeem', w.code); }); li.appendChild(b); }
+      ul.appendChild(li);
+    });
+  }
+  function paintAdmin(j) {
+    if (j) applyShared(j);
     document.getElementById('stockNum').textContent = fmt.format(stock());
     document.getElementById('goalNum').textContent = fmt.format(goal());
-    document.getElementById('given').textContent = 'العيّنات الممنوحة على هذا الجهاز: ' + fmt.format(store('honeyBeeGiven', 0));
+    document.getElementById('given').textContent = online && j
+      ? 'عدد الجولات اليوم: ' + fmt.format(j.plays) + ' · العيّنات الممنوحة: ' + fmt.format(j.wins.length)
+      : 'العيّنات الممنوحة على هذا الجهاز: ' + fmt.format(store('honeyBeeGiven', 0));
+    if (j && j.wins) renderWins(j.wins);
     showStock();
+  }
+  function adminCall(action, value) {
+    var errEl = document.getElementById('adminErr'); errEl.textContent = '';
+    return api('POST', '/api/admin', { pin: adminPin, action: action, value: value }).then(function (j) {
+      admin.classList.remove('locked'); document.getElementById('adminLogin').hidden = true; paintAdmin(j);
+    }).catch(function (e) {
+      if (e.status === 403) { adminPin = ''; admin.classList.add('locked'); document.getElementById('adminLogin').hidden = false; errEl.textContent = 'الرمز غير صحيح.'; }
+      else errEl.textContent = 'تعذّر الاتصال بالخادم.';
+    });
+  }
+  function openAdmin() {
+    document.getElementById('adminErr').textContent = '';
+    admin.hidden = false;
+    if (!online) { admin.classList.remove('locked'); document.getElementById('adminLogin').hidden = true; paintAdmin(); return; }
+    try { adminPin = sessionStorage.getItem('honeyAdminPin') || ''; } catch (e) { adminPin = ''; }
+    if (adminPin) adminCall('status'); else { admin.classList.add('locked'); document.getElementById('adminLogin').hidden = false; document.getElementById('pin').focus(); }
   }
   document.querySelector('h1').addEventListener('click', function () {
     var now = Date.now(); taps = taps.filter(function (t) { return now - t < 2000; }); taps.push(now);
-    if (taps.length >= 5 && state !== 'play') { taps = []; refreshAdmin(); admin.hidden = false; }
+    if (taps.length >= 5 && state !== 'play') { taps = []; openAdmin(); }
   });
-  document.getElementById('stockUp').addEventListener('click', function () { save('honeyBeeStock', stock() + 1); refreshAdmin(); });
-  document.getElementById('stockDown').addEventListener('click', function () { save('honeyBeeStock', Math.max(0, stock() - 1)); refreshAdmin(); });
-  document.getElementById('goalUp').addEventListener('click', function () { save('honeyBeeGoal', goal() + 50); refreshAdmin(); });
-  document.getElementById('goalDown').addEventListener('click', function () { save('honeyBeeGoal', Math.max(50, goal() - 50)); refreshAdmin(); });
-  document.getElementById('resetAll').addEventListener('click', function () { save('honeyBeeStock', DEFAULT_STOCK); save('honeyBeeGiven', 0); refreshAdmin(); });
-  document.getElementById('closeAdmin').addEventListener('click', function () { admin.hidden = true; });
+  document.getElementById('pinGo').addEventListener('click', function () {
+    adminPin = document.getElementById('pin').value.trim();
+    try { sessionStorage.setItem('honeyAdminPin', adminPin); } catch (e) {}
+    document.getElementById('pin').value = ''; adminCall('status');
+  });
+  function adjust(key, delta, lo, hi, fallback) {
+    if (online) { var cur = key === 'honeyBeeStock' ? shared.stock : shared.goal; adminCall(key === 'honeyBeeStock' ? 'stock' : 'goal', Math.min(hi, Math.max(lo, cur + delta))); }
+    else { save(key, Math.min(hi, Math.max(lo, store(key, fallback) + delta))); paintAdmin(); }
+  }
+  document.getElementById('stockUp').addEventListener('click', function () { adjust('honeyBeeStock', 1, 0, 999, DEFAULT_STOCK); });
+  document.getElementById('stockDown').addEventListener('click', function () { adjust('honeyBeeStock', -1, 0, 999, DEFAULT_STOCK); });
+  document.getElementById('goalUp').addEventListener('click', function () { adjust('honeyBeeGoal', 50, 50, 3000, DEFAULT_GOAL); });
+  document.getElementById('goalDown').addEventListener('click', function () { adjust('honeyBeeGoal', -50, 50, 3000, DEFAULT_GOAL); });
+  document.getElementById('resetAll').addEventListener('click', function () {
+    if (online) { if (confirm('تصفير اليوم: المخزون ١٠ ومسح المتصدرين وأكواد الفوز؟')) adminCall('reset'); }
+    else { save('honeyBeeStock', DEFAULT_STOCK); save('honeyBeeGiven', 0); paintAdmin(); }
+  });
+  document.getElementById('closeAdmin').addEventListener('click', function () { admin.hidden = true; showStock(); showLive(); });
+
+  // Join the shared table if the server is there; keep the numbers fresh while idle.
+  api('GET', '/api/state').then(function (j) { online = true; applyShared(j); }).catch(function () {});
+  setInterval(refreshShared, 4000);
 
   lastSecond = DURATION; reset(); showStock(); render();
   // Hooks for automated difficulty calibration only.

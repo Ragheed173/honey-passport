@@ -1,0 +1,10 @@
+{
+  "name": "honey-booth-game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Naba Al-Safa booth game: shared prize stock and leaderboard server",
+  "scripts": { "start": "node server.mjs" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "pg": "^8.13.0" }
+}

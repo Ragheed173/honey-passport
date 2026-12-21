@@ -8,3 +8,4 @@ supabase/.branches/
 supabase/.temp/
 demo-cards/
 web/dist-demo/
+game/.state.json
